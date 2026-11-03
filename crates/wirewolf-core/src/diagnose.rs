@@ -38,6 +38,7 @@ fn conclude(hops: &[Hop]) -> Verdict {
             confidence_reason: None,
             steps: vec![],
             held_cycles: None,
+            pattern: None,
         };
     }
 
@@ -65,6 +66,7 @@ fn conclude(hops: &[Hop]) -> Verdict {
             confidence_reason: None,
             steps: vec![],
             held_cycles: None,
+            pattern: None,
         };
     }
 
@@ -82,6 +84,7 @@ fn conclude(hops: &[Hop]) -> Verdict {
             confidence_reason: None,
             steps: vec![],
             held_cycles: None,
+            pattern: None,
         };
     }
 
@@ -97,6 +100,7 @@ fn conclude(hops: &[Hop]) -> Verdict {
         confidence_reason: None,
         steps: vec![],
         held_cycles: None,
+        pattern: None,
     }
 }
 
@@ -273,6 +277,7 @@ pub fn with_targets(verdict: Verdict, targets: &[Target]) -> Verdict {
         confidence_reason: None,
         steps: verdict.steps,
         held_cycles: None,
+        pattern: None,
     };
     explain_target(&mut verdict, target);
     verdict
@@ -495,6 +500,7 @@ mod target_tests {
             confidence_reason: None,
             steps: vec![],
             held_cycles: None,
+            pattern: None,
         }
     }
 

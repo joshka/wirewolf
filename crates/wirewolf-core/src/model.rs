@@ -8,7 +8,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 /// The version of the API contract. Bump the minor for additive changes, the major for breaking.
-pub const API_VERSION: &str = "1.11";
+pub const API_VERSION: &str = "1.12";
 
 /// The outcome of a single check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -207,6 +207,37 @@ pub struct Verdict {
     /// from older servers and in one-off checks.
     #[serde(default)]
     pub held_cycles: Option<u32>,
+    /// The kind of problem, when it matches a known one, so incidents can be grouped. Added in
+    /// 1.12; `null` from older servers, when healthy, and for problems that match none.
+    #[serde(default)]
+    pub pattern: Option<Pattern>,
+}
+
+/// A known kind of problem, named by what still works and what doesn't (API 1.12).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Pattern {
+    /// IPv6 fails to every internet service while IPv4 works.
+    Ipv6Broken,
+    /// IPv4 fails to every internet service while IPv6 works.
+    Ipv4Broken,
+    /// Name lookups fail or are slow while the internet answers by IP.
+    DnsOnly,
+    /// Loss or delay starts between this machine and the router.
+    WifiLocal,
+    /// Nothing answers past the router.
+    IspDown,
+    /// The router and the provider answer, but no internet service does.
+    InternetDown,
+    /// Web requests are intercepted, usually by a login page.
+    Portal,
+    /// The internet is slow or lossy past the router.
+    Congestion,
+    /// This machine's own port or cable: speed, duplex, errors, or flapping.
+    PortLink,
+    /// A value from a newer server.
+    #[serde(other)]
+    Other,
 }
 
 /// One check behind a verdict, worded for someone who doesn't know networking (API 1.8).
@@ -376,6 +407,9 @@ pub struct Incident {
     pub blame: Option<String>,
     /// The snapshot at the worst point, for the copyable report.
     pub evidence: Snapshot,
+    /// The verdict's pattern at the worst point. Added in 1.12; `null` from older servers.
+    #[serde(default)]
+    pub pattern: Option<Pattern>,
 }
 
 /// Static information about this wirewolf instance.

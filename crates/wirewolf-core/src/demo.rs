@@ -593,6 +593,7 @@ fn backfill(hub: &Hub, now: Timestamp) {
                     severity: verdict.severity,
                     headline: verdict.headline.clone(),
                     blame: verdict.blame.clone(),
+                    pattern: verdict.pattern,
                     evidence: Snapshot { at, verdict, hops, open_incident: Some(id), targets: targets(kind) },
                 });
             }

@@ -119,6 +119,8 @@ FieldError { key: "probe.interval" | "targets.0.check" | "" (whole config), mess
 Verdict   { severity: healthy|degraded|down|unknown, headline, detail, blame: hop_id?,
             confidence: low|medium|high, fix_hint?, method,
             bottom_line?, confidence_reason?, steps: [Step], held_cycles? }       (1.8)
+            pattern: ipv6_broken|ipv4_broken|dns_only|wifi_local|isp_down|internet_down|
+                     portal|congestion|port_link|other ?                            (1.12)
 Step      { hop: hop_id | target_id, status, role: cause|collateral|excused|pass|skipped,
             question, subject?, did, saw, limit?, means }                         (1.8)
 Hop       { id, kind: host|gateway|isp|internet|dns|web, label, target?, status, summary,
@@ -136,7 +138,8 @@ Spread    { rtt_min_ms?, rtt_p10_ms?, rtt_p25_ms?, rtt_p75_ms?, rtt_p90_ms?, rtt
 SpeedRun  { id, started, state: running|complete|failed, backend, server?, down_mbps?,
             up_mbps?, idle_latency_ms?, loaded_latency_ms?, bloat?, bytes_used?, progress?,
             error? }
-Incident  { id, started, ended?, severity, headline, blame?, evidence: Snapshot }
+Incident  { id, started, ended?, severity, headline, blame?, evidence: Snapshot,
+            pattern? }                                                    (pattern: 1.12)
 Activity  { id, at, kind: verdict|incident|speed|config|auth|probe, message, subject?,
             actor? }                                                              (1.6)
 LogLine   { seq, at, level: error|warn|info|debug|trace, target, message }        (1.6)
@@ -151,6 +154,17 @@ with 5 probes the p95 is the slowest. `sent` counts every probe, answered or not
 sit flat beside `rtt_ms` and are left out when unknown: on DNS, web, and user targets, and
 in history from before 1.10. `rtt_p10_ms` to `rtt_p90_ms` are only sent and stored with
 `probe.spread = "graded"`; the default, `band`, keeps the min, p95, and max.
+
+`Verdict.pattern` (1.12) names the kind of problem when it matches a known one, so a client
+can group incidents and say what still works. `ipv6_broken`/`ipv4_broken`: one address family
+fails to every internet service while the other works. `dns_only`: lookups fail or are slow
+while the internet answers by IP. `wifi_local`: loss or delay starts between the machine and
+the router. `isp_down`: nothing answers past the router. `internet_down`: the provider answers
+but no internet service does. `portal`: web requests are intercepted. `congestion`: the
+internet is slow or lossy past the router. `port_link`: the machine's own port or cable.
+It's `null` when healthy and for problems that match none, and a client should treat any
+value it doesn't know as `other`. `Incident.pattern` is the pattern at the incident's worst
+point.
 
 `/history` (1.11) answers from memory for the last two days and from the history database
 for anything older, as far back as `storage.retention` (62 days by default) and, around

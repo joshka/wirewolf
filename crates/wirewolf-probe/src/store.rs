@@ -670,6 +670,7 @@ mod tests {
             severity: Severity::Down,
             headline: "DNS is failing".into(),
             blame: Some("dns".into()),
+            pattern: None,
             evidence: Snapshot {
                 at: started,
                 verdict: Verdict {
@@ -684,6 +685,7 @@ mod tests {
                     confidence_reason: None,
                     steps: vec![],
                     held_cycles: None,
+                    pattern: None,
                 },
                 hops: vec![],
                 open_incident: Some(id.into()),

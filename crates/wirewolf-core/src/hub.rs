@@ -336,6 +336,7 @@ impl Hub {
                     if severity > incident.severity {
                         incident.severity = severity;
                         incident.headline = snapshot.verdict.headline.clone();
+                        incident.pattern = snapshot.verdict.pattern;
                         incident.evidence = Snapshot { open_incident: Some(id.clone()), ..snapshot.clone() };
                         events.push(Event::Incident(incident.clone()));
                         let message = format!("Incident {id} got worse ({}): {}", severity_word(severity), snapshot.verdict.headline);
@@ -480,6 +481,7 @@ impl State {
             severity: worst.verdict.severity,
             headline: worst.verdict.headline.clone(),
             blame: worst.verdict.blame.clone(),
+            pattern: worst.verdict.pattern,
             evidence: Snapshot { open_incident: Some(id.clone()), ..worst },
         };
         let message = format!("Incident {id} opened ({}): {}", severity_word(incident.severity), incident.headline);
@@ -550,6 +552,7 @@ mod tests {
                 confidence_reason: None,
                 steps: vec![],
                 held_cycles: None,
+                pattern: None,
             },
             hops: vec![],
             open_incident: None,
