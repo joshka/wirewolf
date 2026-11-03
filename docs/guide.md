@@ -138,13 +138,29 @@ from "DNS is blocked".
 ```text
 DOWN: DNS is failing — the internet is reachable by IP
 Hosts answer by IP address, but names don't resolve. Websites will look down.
-Suggested fix: Switch resolver (for example 1.1.1.1) or restart the router's DNS forwarder.
+Suggested fix: Restart the router. If it keeps happening, set the router's DNS to 1.1.1.1. If the router just passes lookups on to your provider, their DNS is the cause.
 
   [FAIL] DNS        192.168.1.1                         system resolver timing out; public resolvers fine   <-- problem here
 
 DNS checks:
   [FAIL] System resolver: 192.168.1.1 — timed out after 4s (3 tries)
   [PASS] Cloudflare 1.1.1.1: example.com → 192.0.2.10 (11 ms)
+```
+
+wirewolf can't see where your router sends lookups. When the failing resolver is the router,
+the cause might be the router or your provider's DNS behind it, and the dashboard says so
+instead of picking one.
+
+### IPv6 is broken, IPv4 still works
+
+Every internet service answers over IPv4 but none over IPv6. Most sites still load, because
+browsers fall back to IPv4, but apps that try IPv6 first can stall for a few seconds. This is
+not packet loss and not your Wi-Fi: it's the router's or the provider's IPv6.
+
+```text
+DEGRADED: IPv6 is broken; IPv4 still works
+Internet hosts answer over IPv4 but not over IPv6. Sites that prefer IPv6 will load slowly or not at all until a connection falls back to IPv4.
+Suggested fix: Check the router's IPv6 settings and your provider's IPv6 status. Turning off IPv6 on the router hides the problem until it's fixed.
 ```
 
 ### Web traffic is intercepted
