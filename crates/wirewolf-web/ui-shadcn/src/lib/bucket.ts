@@ -37,6 +37,21 @@ export function bucketStep(samples: Sample[], from: number, to: number, points =
   return STEPS.find((s) => s >= want) ?? STEPS[STEPS.length - 1]
 }
 
+/**
+ * A burst's spread, per bucket: the fastest ping, the worst p95 and slowest ping (spikes are
+ * the point), the mean of the inner percentiles, and the probes sent in total.
+ */
+const SPREAD = [
+  ["min", "rtt_min_ms", (v: number[]) => Math.min(...v)],
+  ["p10", "rtt_p10_ms", (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length],
+  ["p25", "rtt_p25_ms", (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length],
+  ["p75", "rtt_p75_ms", (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length],
+  ["p90", "rtt_p90_ms", (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length],
+  ["p95", "rtt_p95_ms", (v: number[]) => Math.max(...v)],
+  ["max", "rtt_max_ms", (v: number[]) => Math.max(...v)],
+  ["sent", "sent", (v: number[]) => v.reduce((a, b) => a + b, 0)],
+] as const
+
 const summarise = (v: number[], agg: Agg): number => {
   if (agg === "avg") return v.reduce((a, b) => a + b, 0) / v.length
   const sorted = v.slice().sort((a, b) => a - b)
@@ -51,21 +66,30 @@ const GAP_BUCKETS = 3
  * with no sample in a slot gets a value interpolated from its neighbours when they are close
  * (history can be sampled more coarsely than the buckets), and `null` when the silence is
  * longer than a few buckets, so the line breaks where a hop stopped answering rather than
- * drawing through an outage. Keys are `<hop>_rtt` and `<hop>_loss`.
+ * drawing through an outage. Keys are `<hop>_rtt` and `<hop>_loss`, and for hops whose samples
+ * carry a burst spread, `<hop>_min`, `_p10`, `_p25`, `_p75`, `_p90`, `_p95`, `_max`, and `_sent`.
  */
 export function bucket(samples: Sample[], from: number, to: number, { points = 300, agg = "avg" as Agg, step = 0 } = {}): { data: Point[]; step: number } {
   step ||= bucketStep(samples, from, to, points)
   const start = Math.floor(from / step) * step
-  const slots = new Map<number, { rtt: Record<string, number[]>; loss: Record<string, number> }>()
+  const slots = new Map<number, { rtt: Record<string, number[]>; loss: Record<string, number>; spread: Record<string, number[]> }>()
   const hops = new Set<string>()
+  const spreadKeys = new Set<string>()
   for (const s of samples) {
     const t = new Date(s.at).getTime()
     if (t < from || t > to) continue
     hops.add(s.hop)
     const k = start + Math.floor((t - start) / step) * step
     let slot = slots.get(k)
-    if (!slot) slots.set(k, (slot = { rtt: {}, loss: {} }))
+    if (!slot) slots.set(k, (slot = { rtt: {}, loss: {}, spread: {} }))
     if (s.rtt_ms != null) (slot.rtt[s.hop] ??= []).push(s.rtt_ms)
+    for (const [name, field] of SPREAD) {
+      const v = s[field]
+      if (v == null) continue
+      const key = `${s.hop}_${name}`
+      spreadKeys.add(key)
+      ;(slot.spread[key] ??= []).push(v)
+    }
     if (s.loss_pct != null) slot.loss[s.hop] = Math.max(slot.loss[s.hop] ?? 0, s.loss_pct)
   }
   const data: Point[] = []
@@ -76,12 +100,21 @@ export function bucket(samples: Sample[], from: number, to: number, { points = 3
       p[`${hop}_rtt`] = slot?.rtt[hop] ? summarise(slot.rtt[hop], agg) : null
       p[`${hop}_loss`] = slot?.loss[hop] ?? null
     }
+    for (const [name, , combine] of SPREAD) {
+      for (const hop of hops) {
+        const key = `${hop}_${name}`
+        if (!spreadKeys.has(key)) continue
+        const v = slot?.spread[key]
+        p[key] = v ? combine(v) : null
+      }
+    }
     data.push(p)
   }
   for (const hop of hops) {
     fillShortGaps(data, `${hop}_rtt`, (a, b, f) => a + (b - a) * f)
     fillShortGaps(data, `${hop}_loss`, (a, b) => Math.max(a, b))
   }
+  for (const key of spreadKeys) fillShortGaps(data, key, (a, b, f) => a + (b - a) * f)
   return { data, step }
 }
 

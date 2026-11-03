@@ -13,6 +13,15 @@ export interface Metrics {
   rtt_ms: number | null
   jitter_ms: number | null
   loss_pct: number | null
+  /** How the probe burst spread around the median `rtt_ms` (1.10). Absent when unknown. */
+  rtt_min_ms?: number
+  rtt_p10_ms?: number
+  rtt_p25_ms?: number
+  rtt_p75_ms?: number
+  rtt_p90_ms?: number
+  rtt_p95_ms?: number
+  rtt_max_ms?: number
+  sent?: number
 }
 
 export interface Hop {

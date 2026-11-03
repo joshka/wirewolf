@@ -202,6 +202,9 @@ export function SettingsView() {
           <Field ctx={ctx} k="probe.path_mtu" label="Path MTU" hint="Don't-fragment pings toward the internet; needs ICMP">
             <Toggle ctx={ctx} k="probe.path_mtu" />
           </Field>
+          <Field ctx={ctx} k="probe.spread" label="Ping spread" hint="Band shades the fastest to the 95th-percentile ping. Graded keeps four more percentiles for Smokeping-style smoke, at about a third more history storage">
+            <Choice ctx={ctx} k="probe.spread" options={{ band: "Band", graded: "Graded" }} />
+          </Field>
         </Rows>
       </Section>
       <Section ctx={ctx} keys={KEYS.incidents} title="Incidents" description="How many cycles in a row it takes to open or close an incident. Higher values ignore short blips.">
@@ -886,7 +889,7 @@ function TargetDialog({
 
 /** The settings in each section, as dotted keys. Lists and threshold rows count as one. */
 const KEYS = {
-  probe: ["probe.interval", "probe.ipv6", "probe.path_mtu"],
+  probe: ["probe.interval", "probe.ipv6", "probe.path_mtu", "probe.spread"],
   incidents: ["incidents.open_after", "incidents.close_after"],
   thresholds: ["gateway", "isp", "internet", "dns", "targets"].map((h) => `thresholds.${h}`),
   speed: ["speed.backend", "speed.interval", "speed.server", "speed.streams", "speed.duration", "speed.plan_down_mbps", "speed.plan_up_mbps"],

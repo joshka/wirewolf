@@ -8,7 +8,7 @@ import { pct } from "@/lib/format"
 import { hopColor } from "@/lib/colors"
 import { useLive } from "@/lib/live"
 import { zoneLabel } from "@/lib/ticks"
-import { ChartNote, TimeSeriesChart, type Band, type Scale, type Series } from "./time-series"
+import { ChartNote, TimeSeriesChart, unitValue, type Band, type Scale, type Series, type SmokeLayer } from "./time-series"
 
 export { bucket, hopColor, stepLabel, ChartNote }
 export type { Agg, Scale }
@@ -50,6 +50,7 @@ export function TimeChart({
   gutter,
   syncId,
   onSelect,
+  spread = false,
   className = "aspect-auto h-64 w-full",
   label,
 }: {
@@ -71,6 +72,8 @@ export function TimeChart({
   gutter?: number
   syncId?: string
   onSelect?: (from: number, to: number) => void
+  /** Shade each hop's burst spread behind its RTT line and colour the line where it lost packets. */
+  spread?: boolean
   className?: string
   label?: string
 }) {
@@ -88,6 +91,10 @@ export function TimeChart({
   // Loss tops out at the first of 5, 10, 25, 50 or 100% above the worst bucket, with three round ticks.
   const worstLoss = Math.max(0, ...data.flatMap((p) => drawn.map((h) => p[`${h.id}_loss`] ?? 0)))
   const lossTop = [5, 10, 25, 50, 100].find((v) => v >= worstLoss) ?? 100
+  const smoked = spread && metric === "rtt" ? drawn : []
+  const smoke = smoked.flatMap((h) => smokeLayers(data, h.id, hopColor[h.kind]))
+  // Only one line can be tinted; spread charts are for one hop.
+  const tinted = smoke.length > 0 && smoked.length === 1 ? smoked[0].id : null
   return (
     <TimeSeriesChart
       data={data}
@@ -107,10 +114,44 @@ export function TimeChart({
       gutter={gutter}
       syncId={syncId}
       onSelect={onSelect}
-      extra={metric === "rtt" ? lossNote : undefined}
+      extra={metric === "rtt" ? (smoke.length > 0 ? spreadNote : lossNote) : undefined}
+      smoke={smoke}
+      tint={tinted ? { key: `${tinted}_rtt`, color: (p) => lossTone(p[`${tinted}_loss`]) } : undefined}
       className={className}
       label={label ?? `${metric === "rtt" ? "Round-trip time" : "Packet loss"} of ${drawn.map((h) => h.label).join(", ")}`}
     />
+  )
+}
+
+/**
+ * A hop's burst spread as smoke: min to p95 by default, or with `probe.spread = "graded"`,
+ * min to max, p10 to p90, and p25 to p75, darker where more pings landed.
+ */
+export function smokeLayers(data: Point[], hop: string, color: string): SmokeLayer[] {
+  const has = (k: string) => data.some((p) => p[`${hop}_${k}`] != null)
+  const layer = (lo: string, hi: string, opacity: number) => ({ lo: `${hop}_${lo}`, hi: `${hop}_${hi}`, color, opacity })
+  if (has("p25") && has("p75")) return [layer("min", "max", 0.1), layer("p10", "p90", 0.16), layer("p25", "p75", 0.26)]
+  if (has("min") && has("p95")) return [layer("min", "p95", 0.2)]
+  return []
+}
+
+/** The median's colour where the hop lost packets: amber under 10%, red from 10%. */
+const lossTone = (loss: number | null | undefined) => (loss == null || loss <= 0 ? null : loss < 10 ? "var(--warn)" : "var(--fail)")
+
+/** On a spread chart's tooltip: the loss, then the spread under the median. */
+const spreadNote = (point: Point, s: Series) => {
+  const hop = s.key.replace(/_rtt$/, "")
+  const [min, p95, max, sent] = ["min", "p95", "max", "sent"].map((k) => point[`${hop}_${k}`])
+  return (
+    <>
+      {lossNote(point, s)}
+      {min != null && p95 != null && (
+        <span className="block text-right font-normal text-muted-foreground">
+          {unitValue.ms(min)} – {unitValue.ms(p95)} p95{max != null && ` · max ${unitValue.ms(max)}`}
+          {sent != null && ` · ${Math.round(sent)} sent`}
+        </span>
+      )}
+    </>
   )
 }
 
