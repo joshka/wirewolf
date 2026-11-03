@@ -4,7 +4,7 @@
 use std::net::IpAddr;
 
 use wirewolf_core::config::{Limits, Thresholds};
-use wirewolf_core::model::{Check, Evidence, Hop, HopKind, HopMetrics, Interface, Status};
+use wirewolf_core::model::{Check, Evidence, Hop, HopKind, HopMetrics, Interface, Spread, Status};
 
 /// Everything one probe cycle measured.
 #[derive(Debug, Clone, Default)]
@@ -237,7 +237,35 @@ fn metrics(rtts: &[Option<f64>]) -> HopMetrics {
         rtt_ms: median(&ok(rtts)).map(round1),
         jitter_ms: jitter(rtts).map(round1),
         loss_pct: loss(rtts).map(round1),
+        spread: spread(rtts),
     }
+}
+
+/// The burst's spread. A single probe has none worth charting.
+pub fn spread(rtts: &[Option<f64>]) -> Spread {
+    let mut v = ok(rtts);
+    if rtts.len() < 2 {
+        return Spread::default();
+    }
+    v.sort_by(f64::total_cmp);
+    let at = |p: f64| percentile(&v, p).map(round1);
+    Spread {
+        rtt_min_ms: v.first().copied().map(round1),
+        rtt_p10_ms: at(0.10),
+        rtt_p25_ms: at(0.25),
+        rtt_p75_ms: at(0.75),
+        rtt_p90_ms: at(0.90),
+        rtt_p95_ms: at(0.95),
+        rtt_max_ms: v.last().copied().map(round1),
+        sent: u16::try_from(rtts.len()).ok(),
+    }
+}
+
+/// Nearest-rank percentile of sorted values: with 5 pings the p95 is the slowest, with 20 the
+/// 19th.
+fn percentile(sorted: &[f64], p: f64) -> Option<f64> {
+    let rank = (p * sorted.len() as f64).ceil() as usize;
+    sorted.get(rank.clamp(1, sorted.len().max(1)) - 1).copied()
 }
 
 fn ev(key: &str, value: impl ToString) -> Evidence {
@@ -565,6 +593,8 @@ pub fn internet(targets: &[TcpTarget], limits: &Limits) -> Hop {
     let mut all: Vec<Option<f64>> = Vec::new();
     let mut family_ok = [None::<bool>; 2];
     let mut jitters = Vec::new();
+    // The spread of the fastest target's handshakes, which is the one `rtt_ms` reports.
+    let mut fastest: Option<(f64, Spread)> = None;
     for t in targets {
         let name = format!("{} {}", t.name, if t.family == Family::V4 { "v4" } else { "v6" });
         let fam = t.family as usize;
@@ -574,6 +604,9 @@ pub fn internet(targets: &[TcpTarget], limits: &Limits) -> Hop {
                 all.extend(rtts);
                 let m = metrics(rtts);
                 jitters.extend(m.jitter_ms);
+                if let Some(rtt) = m.rtt_ms.filter(|r| fastest.is_none_or(|(f, _)| *r < f)) {
+                    fastest = Some((rtt, m.spread));
+                }
                 let lost = m.loss_pct.unwrap_or(100.0);
                 let any = lost < 100.0;
                 *family_ok[fam].get_or_insert(false) |= any;
@@ -610,6 +643,7 @@ pub fn internet(targets: &[TcpTarget], limits: &Limits) -> Hop {
         rtt_ms: best,
         jitter_ms: (!jitters.is_empty()).then(|| round1(jitters.iter().sum::<f64>() / jitters.len() as f64)),
         loss_pct: loss(&all).map(round1),
+        spread: fastest.map(|(_, s)| s).unwrap_or_default(),
     };
     checks.extend(pings);
     let any_ok = family_ok.contains(&Some(true));
@@ -718,7 +752,7 @@ pub fn dns(results: &[DnsResult], limits: &Limits) -> Hop {
         target: (!servers.is_empty()).then(|| servers.join(", ")),
         status,
         summary,
-        metrics: HopMetrics { rtt_ms: sys_rtt.map(round1), jitter_ms: None, loss_pct: sys_loss },
+        metrics: HopMetrics { rtt_ms: sys_rtt.map(round1), jitter_ms: None, loss_pct: sys_loss, spread: Spread::default() },
         evidence: vec![ev("resolvers", if servers.is_empty() { "none".into() } else { servers.join(", ") }), ev("queries", queries(results))],
         checks,
         interfaces: vec![],
@@ -810,7 +844,7 @@ pub fn web(w: &WebResult) -> Hop {
         target: Some(portal_host.into()),
         status,
         summary,
-        metrics: HopMetrics { rtt_ms: portal.rtt_ms, jitter_ms: None, loss_pct: None },
+        metrics: HopMetrics { rtt_ms: portal.rtt_ms, jitter_ms: None, loss_pct: None, spread: Spread::default() },
         evidence,
         checks: [portal, tls].into_iter().chain(sites).collect(),
         interfaces: vec![],
@@ -1116,6 +1150,23 @@ mod tests {
         assert_eq!(median(&[1.0, 2.0]), Some(1.5));
         assert_eq!(jitter(&[Some(1.0), None, Some(3.0), Some(2.0)]), Some(1.5));
         assert_eq!(loss(&[Some(1.0), None]), Some(50.0));
+    }
+
+    #[test]
+    fn spread_keeps_the_tail_the_median_hides() {
+        // 20 pings, one lost, one slow: the median doesn't move, the p95 and max do.
+        let mut rtts: Vec<Option<f64>> = (0..18).map(|i| Some(2.0 + i as f64 * 0.01)).collect();
+        rtts.push(Some(85.0));
+        rtts.push(None);
+        let m = metrics(&rtts);
+        assert!(m.rtt_ms.unwrap() < 2.2);
+        let s = m.spread;
+        assert_eq!((s.rtt_min_ms, s.rtt_max_ms, s.sent), (Some(2.0), Some(85.0), Some(20)));
+        assert_eq!(s.rtt_p95_ms, Some(85.0));
+        assert_eq!(s.rtt_p25_ms, Some(2.0));
+        // A single probe has no spread; a burst with every ping lost still says how many went out.
+        assert_eq!(spread(&[Some(3.0)]), Spread::default());
+        assert_eq!(spread(&[None, None]), Spread { sent: Some(2), ..Spread::default() });
     }
 
     fn port(name: &str, link: bool, mbps: Option<u64>, addrs: &[&str]) -> Interface {

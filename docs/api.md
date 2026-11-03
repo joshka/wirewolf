@@ -41,7 +41,7 @@ publishes a live snapshot every 2s.
 | POST | `/api/v1/demo/scenario` | Body `{"id":"dns_down"}`. Returns `202`, `422` for an unknown id, or `404` in live mode |
 | POST | `/api/v1/notify/test` | Sends a test notification with the saved `[notify]` settings (1.7). `202`; the outcome is recorded as a `config` activity. `404` in demo mode |
 | GET | `/api/v1/metrics` | `text/plain`: the current state in the Prometheus text format (1.7). See below |
-| GET | `/api/v1/export/history.csv?hop=&since=&until=` | `text/csv` download of samples, same filters as `/history` (1.7). Columns: `at, hop, status, rtt_ms, jitter_ms, loss_pct` |
+| GET | `/api/v1/export/history.csv?hop=&since=&until=` | `text/csv` download of samples, same filters as `/history` (1.7). Columns: `at, hop, status, rtt_ms, jitter_ms, loss_pct`, then `rtt_min_ms, rtt_p95_ms, rtt_max_ms, sent` (1.10) |
 | GET | `/api/v1/export/incidents.csv` | `text/csv` download of incidents, newest first (1.7). Columns: `id, started, ended, duration_s, severity, blame, headline` |
 | GET | `/api/v1/export/speed.csv` | `text/csv` download of speed runs, newest first (1.7). Columns: `id, started, state, backend, server, down_mbps, up_mbps, idle_latency_ms, loaded_latency_ms, bloat, bytes_used, error` |
 | GET | `/api/v1/session` | `Session`: who is signed in and what they may do (1.3). Always readable |
@@ -122,14 +122,16 @@ Verdict   { severity: healthy|degraded|down|unknown, headline, detail, blame: ho
 Step      { hop: hop_id | target_id, status, role: cause|collateral|excused|pass|skipped,
             question, subject?, did, saw, limit?, means }                         (1.8)
 Hop       { id, kind: host|gateway|isp|internet|dns|web, label, target?, status, summary,
-            metrics: { rtt_ms?, jitter_ms?, loss_pct? },
+            metrics: { rtt_ms?, jitter_ms?, loss_pct?, ...Spread },
             evidence: [{ key, value }], checks: [{ name, status, detail, rtt_ms? }],
             interfaces: [Interface] }                                  (interfaces: 1.6)
 Interface { name, via?, default_route, link, wireless, speed_mbps?, duplex: full|half?,
             addresses: [cidr], rx_errors?, tx_errors?, rx_dropped?, tx_dropped?,
             carrier_changes? }                                                    (1.6)
 status    = pass | warn | fail | skip | not_applicable | pending
-Sample    { at, hop, status, rtt_ms?, jitter_ms?, loss_pct? }
+Sample    { at, hop, status, rtt_ms?, jitter_ms?, loss_pct?, ...Spread }
+Spread    { rtt_min_ms?, rtt_p10_ms?, rtt_p25_ms?, rtt_p75_ms?, rtt_p90_ms?, rtt_p95_ms?,
+            rtt_max_ms?, sent? }                                                  (1.10)
 SpeedRun  { id, started, state: running|complete|failed, backend, server?, down_mbps?,
             up_mbps?, idle_latency_ms?, loaded_latency_ms?, bloat?, bytes_used?, progress?,
             error? }
@@ -140,6 +142,14 @@ LogLine   { seq, at, level: error|warn|info|debug|trace, target, message }      
 Session   { methods: [oidc|header], user: { id, name?, email?, via: oidc|header }?,
             can_write, reads_require_login, csrf?, login_url?, logout_url? }      (1.3)
 ```
+
+`Spread` (1.10) says how a hop's burst of probes spread out around `rtt_ms`, which is the
+burst's median: 20 ICMP echoes to the gateway, 5 to the ISP edge, and 5 TCP handshakes to each
+internet target (the fastest target's, matching `rtt_ms`). Percentiles are nearest-rank, so
+with 5 probes the p95 is the slowest. `sent` counts every probe, answered or not. The fields
+sit flat beside `rtt_ms` and are left out when unknown: on DNS, web, and user targets, and
+in history from before 1.10. `rtt_p10_ms` to `rtt_p90_ms` are only sent and stored with
+`probe.spread = "graded"`; the default, `band`, keeps the min, p95, and max.
 
 User targets (`[[targets]]` in `wirewolf.toml`) arrive in `Snapshot.targets`, in config
 order. Each one has history under its id: `/history?hop=target:nas`, and `sample` events
@@ -205,7 +215,8 @@ set, wins over `log.filter`.
 ## Demo scenarios
 
 `healthy`, `wifi_loss`, `isp_outage`, `dns_down`, `captive_portal`, `bufferbloat`,
-`slow_link` (the host's port negotiated 100 Mbps; 1.6), and `flapping` (healthy and ISP outage alternate every 40s, which exercises the live incident
+`slow_link` (the host's port negotiated 100 Mbps; 1.6), `wifi_jitter` (no loss and a steady
+median, but the slowest pings take 40–200 ms; 1.10), and `flapping` (healthy and ISP outage alternate every 40s, which exercises the live incident
 open/close).
 
 ## The brief (1.5)

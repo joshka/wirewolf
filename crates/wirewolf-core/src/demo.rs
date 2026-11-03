@@ -24,6 +24,7 @@ pub fn scenarios() -> Vec<Scenario> {
     vec![
         s("healthy", "Healthy", "Fiber connection, everything passing."),
         s("wifi_loss", "Wi-Fi loss", "The local link drops 8–15% of packets."),
+        s("wifi_jitter", "Wi-Fi jitter", "No loss and a steady median, but 1 ping in 20 takes 40–200 ms."),
         s("isp_outage", "ISP outage", "The router answers but the provider's network is down."),
         s("dns_down", "DNS down", "The internet answers by IP but the resolver times out."),
         s("captive_portal", "Captive portal", "HTTP is intercepted by a login page."),
@@ -37,6 +38,7 @@ pub fn scenarios() -> Vec<Scenario> {
 enum Kind {
     Healthy,
     WifiLoss,
+    WifiJitter,
     IspOutage,
     DnsDown,
     CaptivePortal,
@@ -47,6 +49,7 @@ enum Kind {
 fn kind_at(scenario: &str, elapsed: Duration) -> Kind {
     match scenario {
         "wifi_loss" => Kind::WifiLoss,
+        "wifi_jitter" => Kind::WifiJitter,
         "isp_outage" => Kind::IspOutage,
         "dns_down" => Kind::DnsDown,
         "captive_portal" => Kind::CaptivePortal,
@@ -183,17 +186,22 @@ fn targets(kind: Kind) -> Vec<Target> {
 }
 
 fn target_sample(at: Timestamp, t: &Target) -> Sample {
-    Sample { at, hop: t.id.clone(), status: t.status, rtt_ms: t.rtt_ms, jitter_ms: None, loss_pct: t.loss_pct }
+    Sample { at, hop: t.id.clone(), status: t.status, rtt_ms: t.rtt_ms, jitter_ms: None, loss_pct: t.loss_pct, spread: Spread::default() }
 }
 
 fn sample(at: Timestamp, hop: &Hop) -> Sample {
-    Sample {
-        at,
-        hop: hop.id.clone(),
-        status: hop.status,
-        rtt_ms: hop.metrics.rtt_ms,
-        jitter_ms: hop.metrics.jitter_ms,
-        loss_pct: hop.metrics.loss_pct,
+    Sample::of(at, &hop.id, hop.status, &hop.metrics)
+}
+
+/// A burst's spread around its median: `tail` is how far the slowest pings stray.
+fn burst(median: f64, tail: f64, sent: u16) -> Spread {
+    let p95 = median + tail * (0.4 + fastrand::f64() * 0.6);
+    Spread {
+        rtt_min_ms: Some(round1(median * (0.6 + fastrand::f64() * 0.2))),
+        rtt_p95_ms: Some(round1(p95)),
+        rtt_max_ms: Some(round1(p95 + tail * fastrand::f64() * 1.2)),
+        sent: Some(sent),
+        ..Spread::default()
     }
 }
 
@@ -226,6 +234,12 @@ fn summary(m: &HopMetrics) -> String {
 fn hops(kind: Kind) -> Vec<Hop> {
     let bloat = kind == Kind::Bufferbloat;
     let wifi_loss = if kind == Kind::WifiLoss { round1(jitter(11.5, 3.5)) } else { 0.0 };
+    // A busy channel delays a few pings a lot and the rest not at all.
+    let wifi_tail = match kind {
+        Kind::WifiJitter => jitter(70.0, 30.0),
+        Kind::WifiLoss => jitter(12.0, 6.0),
+        _ => jitter(1.5, 0.8),
+    };
 
     // Host: a four-port machine with one cable plugged in.
     let slow = kind == Kind::SlowLink;
@@ -281,8 +295,9 @@ fn hops(kind: Kind) -> Vec<Hop> {
     let gw_rtt = round1(jitter(if wifi_loss > 0.0 { 6.0 } else { 1.4 }, if wifi_loss > 0.0 { 3.0 } else { 0.4 }));
     let gw_metrics = HopMetrics {
         rtt_ms: Some(gw_rtt),
-        jitter_ms: Some(round1(jitter(if wifi_loss > 0.0 { 4.0 } else { 0.2 }, 0.1))),
+        jitter_ms: Some(round1(jitter(if wifi_loss > 0.0 { 4.0 } else { 0.2 }, 0.1) + wifi_tail / 10.0)),
         loss_pct: Some(wifi_loss),
+        spread: burst(gw_rtt, wifi_tail, 20),
     };
     let gateway = Hop {
         id: "gateway".into(),
@@ -305,12 +320,14 @@ fn hops(kind: Kind) -> Vec<Hop> {
 
     // ISP edge
     let isp_metrics = if isp_down {
-        HopMetrics { rtt_ms: None, jitter_ms: None, loss_pct: Some(100.0) }
+        HopMetrics { rtt_ms: None, jitter_ms: None, loss_pct: Some(100.0), spread: Spread { sent: Some(5), ..Spread::default() } }
     } else {
+        let rtt = round1(gw_rtt + jitter(if bloat { 38.0 } else { 3.1 }, if bloat { 30.0 } else { 0.6 }));
         HopMetrics {
-            rtt_ms: Some(round1(gw_rtt + jitter(if bloat { 38.0 } else { 3.1 }, if bloat { 30.0 } else { 0.6 }))),
+            rtt_ms: Some(rtt),
             jitter_ms: Some(round1(jitter(if bloat { 22.0 } else { 0.4 }, 0.2))),
             loss_pct: Some(wifi_loss),
+            spread: burst(rtt, wifi_tail + if bloat { 60.0 } else { 1.0 }, 5),
         }
     };
     let isp = Hop {
@@ -371,6 +388,7 @@ fn hops(kind: Kind) -> Vec<Hop> {
             rtt_ms: Some(best),
             jitter_ms: Some(round1(jitter(if bloat { 18.0 } else { 0.5 }, 0.3))),
             loss_pct: Some(wifi_loss),
+            spread: burst(best, wifi_tail + if bloat { 50.0 } else { 1.5 }, 5),
         }
     };
     let internet = Hop {
@@ -409,9 +427,9 @@ fn hops(kind: Kind) -> Vec<Hop> {
         ]
     };
     let dns_metrics = if downstream_skip || dns_down {
-        HopMetrics { rtt_ms: None, jitter_ms: None, loss_pct: if dns_down { Some(100.0) } else { None } }
+        HopMetrics { rtt_ms: None, jitter_ms: None, loss_pct: if dns_down { Some(100.0) } else { None }, spread: Spread::default() }
     } else {
-        HopMetrics { rtt_ms: Some(round1(dns_rtt + 1.2)), jitter_ms: Some(round1(jitter(1.0, 0.5))), loss_pct: Some(0.0) }
+        HopMetrics { rtt_ms: Some(round1(dns_rtt + 1.2)), jitter_ms: Some(round1(jitter(1.0, 0.5))), loss_pct: Some(0.0), spread: Spread::default() }
     };
     let dns = Hop {
         id: "dns".into(),
@@ -449,7 +467,7 @@ fn hops(kind: Kind) -> Vec<Hop> {
         } else {
             format!("HTTPS in {web_rtt:.0} ms")
         },
-        metrics: HopMetrics { rtt_ms: (!web_skip).then_some(web_rtt), jitter_ms: None, loss_pct: None },
+        metrics: HopMetrics { rtt_ms: (!web_skip).then_some(web_rtt), jitter_ms: None, loss_pct: None, spread: Spread::default() },
         evidence: if portal {
             vec![ev("http status", "302 Found"), ev("location", "http://login.hotspot.example/?mac=…")]
         } else {

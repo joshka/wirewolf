@@ -291,7 +291,7 @@ mod path_tests {
             target: None,
             status,
             summary: "6.2 ms, no loss".into(),
-            metrics: HopMetrics { rtt_ms: Some(6.2), jitter_ms: Some(0.3), loss_pct: Some(0.0) },
+            metrics: HopMetrics { rtt_ms: Some(6.2), jitter_ms: Some(0.3), loss_pct: Some(0.0), spread: Default::default() },
             evidence: vec![],
             checks: vec![],
             interfaces: vec![],

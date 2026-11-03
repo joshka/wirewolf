@@ -61,6 +61,16 @@ pub struct Probe {
     pub ipv6: Ipv6Mode,
     /// Measure the path MTU toward the internet with don't-fragment pings (needs ICMP).
     pub path_mtu: bool,
+    /// How much of each ping burst's spread to keep: `band` (min, p95, max) or `graded`, which
+    /// adds the p10, p25, p75, and p90 for a Smokeping-style chart and takes more storage.
+    pub spread: SpreadDetail,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SpreadDetail {
+    Band,
+    Graded,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -340,7 +350,7 @@ impl Default for Server {
 
 impl Default for Probe {
     fn default() -> Self {
-        Self { interval: Dur::secs(30), ipv6: Ipv6Mode::Auto, path_mtu: true }
+        Self { interval: Dur::secs(30), ipv6: Ipv6Mode::Auto, path_mtu: true, spread: SpreadDetail::Band }
     }
 }
 

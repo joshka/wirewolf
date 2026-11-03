@@ -17,7 +17,7 @@ use rusqlite::{Connection, params};
 use tokio::sync::broadcast::error::RecvError;
 use wirewolf_core::Hub;
 use wirewolf_core::config::Storage;
-use wirewolf_core::model::{Activity, Event, Incident, Sample, SpeedRun, SpeedState, Status};
+use wirewolf_core::model::{Activity, Event, Incident, Sample, Spread, SpeedRun, SpeedState, Status};
 
 pub struct Store {
     conn: Connection,
@@ -218,6 +218,7 @@ impl Store {
                  PRIMARY KEY (tier, start_ms, hop)
              ) WITHOUT ROWID;",
         )?;
+        add_spread_columns(&conn)?;
         Ok(Self { conn, tz: TimeZone::system() })
     }
 
@@ -230,8 +231,24 @@ impl Store {
 
     pub fn insert_sample(&self, s: &Sample) -> rusqlite::Result<()> {
         self.conn.execute(
-            "INSERT INTO samples (at_ms, hop, status, rtt_ms, jitter_ms, loss_pct) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![s.at.as_millisecond(), s.hop, status_str(s.status), s.rtt_ms, s.jitter_ms, s.loss_pct],
+            "INSERT INTO samples (at_ms, hop, status, rtt_ms, jitter_ms, loss_pct, rtt_min_ms, rtt_p10_ms, rtt_p25_ms, rtt_p75_ms, rtt_p90_ms, rtt_p95_ms, rtt_max_ms, sent)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+            params![
+                s.at.as_millisecond(),
+                s.hop,
+                status_str(s.status),
+                s.rtt_ms,
+                s.jitter_ms,
+                s.loss_pct,
+                s.spread.rtt_min_ms,
+                s.spread.rtt_p10_ms,
+                s.spread.rtt_p25_ms,
+                s.spread.rtt_p75_ms,
+                s.spread.rtt_p90_ms,
+                s.spread.rtt_p95_ms,
+                s.spread.rtt_max_ms,
+                s.spread.sent
+            ],
         )?;
         Ok(())
     }
@@ -300,7 +317,7 @@ impl Store {
     }
 
     fn write_rollups(&self, tier: Tier, start: Timestamp, end: Timestamp) -> anyhow::Result<usize> {
-        let mut stmt = self.conn.prepare_cached("SELECT at_ms, hop, status, rtt_ms, jitter_ms, loss_pct FROM samples WHERE at_ms >= ?1 AND at_ms < ?2 ORDER BY hop, at_ms")?;
+        let mut stmt = self.conn.prepare_cached("SELECT at_ms, hop, status, rtt_ms, jitter_ms, loss_pct, rtt_min_ms, rtt_p10_ms, rtt_p25_ms, rtt_p75_ms, rtt_p90_ms, rtt_p95_ms, rtt_max_ms, sent FROM samples WHERE at_ms >= ?1 AND at_ms < ?2 ORDER BY hop, at_ms")?;
         let samples = stmt.query_map([start.as_millisecond(), end.as_millisecond()], sample_row)?.collect::<Result<Vec<_>, _>>()?;
         let mut n = 0;
         for hop in samples.chunk_by(|a, b| a.hop == b.hop) {
@@ -349,7 +366,7 @@ impl Store {
     /// Samples in `since..=until`, optionally for one hop, in time order.
     pub fn samples(&self, hop: Option<&str>, since: Timestamp, until: Timestamp) -> anyhow::Result<Vec<Sample>> {
         let mut stmt = self.conn.prepare_cached(
-            "SELECT at_ms, hop, status, rtt_ms, jitter_ms, loss_pct FROM samples WHERE at_ms >= ?1 AND at_ms <= ?2 AND (?3 IS NULL OR hop = ?3) ORDER BY at_ms, rowid",
+            "SELECT at_ms, hop, status, rtt_ms, jitter_ms, loss_pct, rtt_min_ms, rtt_p10_ms, rtt_p25_ms, rtt_p75_ms, rtt_p90_ms, rtt_p95_ms, rtt_max_ms, sent FROM samples WHERE at_ms >= ?1 AND at_ms <= ?2 AND (?3 IS NULL OR hop = ?3) ORDER BY at_ms, rowid",
         )?;
         Ok(stmt.query_map(params![since.as_millisecond(), until.as_millisecond(), hop], sample_row)?.collect::<Result<Vec<_>, _>>()?)
     }
@@ -402,7 +419,7 @@ impl Store {
     /// [`RESUME_WITHIN`] before `now`, stays open so this run continues it. Any other incident
     /// left open is closed at the last sample time, since nothing was watching after that.
     pub fn load_at(&self, since: Timestamp, limit: usize, now: Timestamp) -> anyhow::Result<History> {
-        let mut stmt = self.conn.prepare("SELECT at_ms, hop, status, rtt_ms, jitter_ms, loss_pct FROM samples WHERE at_ms >= ?1 ORDER BY at_ms, rowid")?;
+        let mut stmt = self.conn.prepare("SELECT at_ms, hop, status, rtt_ms, jitter_ms, loss_pct, rtt_min_ms, rtt_p10_ms, rtt_p25_ms, rtt_p75_ms, rtt_p90_ms, rtt_p95_ms, rtt_max_ms, sent FROM samples WHERE at_ms >= ?1 ORDER BY at_ms, rowid")?;
         let samples = stmt
             .query_map([since.as_millisecond()], sample_row)?
             .collect::<Result<Vec<_>, _>>()?;
@@ -436,7 +453,8 @@ impl Store {
     }
 }
 
-/// A `samples` row selected as `at_ms, hop, status, rtt_ms, jitter_ms, loss_pct`.
+/// A `samples` row selected as `at_ms, hop, status, rtt_ms, jitter_ms, loss_pct`, then the
+/// [`SPREAD_COLUMNS`] in order.
 fn sample_row(row: &rusqlite::Row) -> rusqlite::Result<Sample> {
     Ok(Sample {
         at: Timestamp::from_millisecond(row.get(0)?).unwrap_or(Timestamp::UNIX_EPOCH),
@@ -445,7 +463,39 @@ fn sample_row(row: &rusqlite::Row) -> rusqlite::Result<Sample> {
         rtt_ms: row.get(3)?,
         jitter_ms: row.get(4)?,
         loss_pct: row.get(5)?,
+        spread: Spread {
+            rtt_min_ms: row.get(6)?,
+            rtt_p10_ms: row.get(7)?,
+            rtt_p25_ms: row.get(8)?,
+            rtt_p75_ms: row.get(9)?,
+            rtt_p90_ms: row.get(10)?,
+            rtt_p95_ms: row.get(11)?,
+            rtt_max_ms: row.get(12)?,
+            sent: row.get(13)?,
+        },
     })
+}
+
+/// Columns added in API 1.10, to databases made before it too. NULL in older rows.
+const SPREAD_COLUMNS: [(&str, &str); 8] = [
+    ("rtt_min_ms", "REAL"),
+    ("rtt_p10_ms", "REAL"),
+    ("rtt_p25_ms", "REAL"),
+    ("rtt_p75_ms", "REAL"),
+    ("rtt_p90_ms", "REAL"),
+    ("rtt_p95_ms", "REAL"),
+    ("rtt_max_ms", "REAL"),
+    ("sent", "INTEGER"),
+];
+
+fn add_spread_columns(conn: &Connection) -> rusqlite::Result<()> {
+    let have: Vec<String> = conn.prepare("SELECT name FROM pragma_table_info('samples')")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    for (name, kind) in SPREAD_COLUMNS {
+        if !have.iter().any(|h| h == name) {
+            conn.execute_batch(&format!("ALTER TABLE samples ADD COLUMN {name} {kind}"))?;
+        }
+    }
+    Ok(())
 }
 
 fn status_str(s: Status) -> String {
@@ -559,12 +609,27 @@ mod tests {
     }
 
     #[test]
+    fn adds_spread_columns_to_an_old_database() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE samples (at_ms INTEGER NOT NULL, hop TEXT NOT NULL, status TEXT NOT NULL, rtt_ms REAL, jitter_ms REAL, loss_pct REAL); INSERT INTO samples VALUES (1000, 'gateway', 'pass', 2.0, NULL, 0.0);").unwrap();
+        let store = Store::init(conn).unwrap();
+        let spread = Spread { rtt_min_ms: Some(1.1), rtt_p95_ms: Some(64.0), rtt_max_ms: Some(180.0), sent: Some(20), ..Spread::default() };
+        let at = Timestamp::from_millisecond(2000).unwrap();
+        store.insert_sample(&Sample { at, hop: "gateway".into(), status: Status::Pass, rtt_ms: Some(2.4), jitter_ms: None, loss_pct: Some(0.0), spread }).unwrap();
+        let history = store.load_at(Timestamp::UNIX_EPOCH, 10, at).unwrap();
+        assert_eq!(history.samples[0].spread, Spread::default(), "old rows have no spread");
+        assert_eq!(history.samples[1].spread, spread);
+        // Opening it again doesn't add the columns twice.
+        Store::init(store.conn).unwrap();
+    }
+
+    #[test]
     fn round_trips_and_closes_dangling_incidents() {
         let store = Store::in_memory().unwrap();
         let t0: Timestamp = "2026-10-23T10:00:00Z".parse().unwrap();
         for i in 0..3 {
             store
-                .insert_sample(&Sample { at: t0 + (i * 30).seconds(), hop: "gateway".into(), status: Status::Warn, rtt_ms: Some(2.5), jitter_ms: None, loss_pct: Some(10.0) })
+                .insert_sample(&Sample { at: t0 + (i * 30).seconds(), hop: "gateway".into(), status: Status::Warn, rtt_ms: Some(2.5), jitter_ms: None, loss_pct: Some(10.0), spread: Spread::default() })
                 .unwrap();
         }
         store.upsert_incident(&incident("inc-1", t0, Some(t0 + 30.seconds()))).unwrap();
@@ -591,7 +656,7 @@ mod tests {
     fn a_short_restart_keeps_the_incident_open_and_a_long_one_closes_it() {
         let store = Store::in_memory().unwrap();
         let t0: Timestamp = "2026-10-23T10:00:00Z".parse().unwrap();
-        store.insert_sample(&Sample { at: t0 + 60.seconds(), hop: "gateway".into(), status: Status::Fail, rtt_ms: None, jitter_ms: None, loss_pct: None }).unwrap();
+        store.insert_sample(&Sample { at: t0 + 60.seconds(), hop: "gateway".into(), status: Status::Fail, rtt_ms: None, jitter_ms: None, loss_pct: None, spread: Spread::default() }).unwrap();
         store.upsert_incident(&incident("inc-1", t0, None)).unwrap();
         let h = store.load_at(t0 - 1.hour(), 10, t0 + 5.minutes()).unwrap();
         assert_eq!(h.resumed, Some(("inc-1".into(), t0 + 60.seconds())));
@@ -635,7 +700,7 @@ mod tests {
         let t0: Timestamp = "2026-10-01T00:00:00Z".parse().unwrap();
         // Ten days of one sample an hour, so the window matters.
         for h in 0..240 {
-            store.insert_sample(&Sample { at: t0 + (h as i64).hours(), hop: "gateway".into(), status: Status::Pass, rtt_ms: Some(1.0), jitter_ms: None, loss_pct: Some(0.0) }).unwrap();
+            store.insert_sample(&Sample { at: t0 + (h as i64).hours(), hop: "gateway".into(), status: Status::Pass, rtt_ms: Some(1.0), jitter_ms: None, loss_pct: Some(0.0), spread: Spread::default() }).unwrap();
         }
         for i in 0..6 {
             store.upsert_speed(&run(&format!("sp-{i}"), t0 + (i * 24).hours(), SpeedState::Complete)).unwrap();
@@ -670,7 +735,7 @@ mod tests {
         store.upsert_incident(&incident("old-closed", t0, Some(t0 + 1.hour()))).unwrap();
         store.upsert_incident(&incident("old-open", t0 + 1.hour(), None)).unwrap();
         store.upsert_speed(&run("old", t0, SpeedState::Complete)).unwrap();
-        store.insert_sample(&Sample { at: t0 + (40 * 24).hours(), hop: "gateway".into(), status: Status::Pass, rtt_ms: Some(1.0), jitter_ms: None, loss_pct: None }).unwrap();
+        store.insert_sample(&Sample { at: t0 + (40 * 24).hours(), hop: "gateway".into(), status: Status::Pass, rtt_ms: Some(1.0), jitter_ms: None, loss_pct: None, spread: Spread::default() }).unwrap();
         let month = SignedDuration::from_hours(24 * 30);
         let keep = Retention { raw: month, hourly: month, daily: None, incident_detail: false };
         let pruned = store.prune(t0 + (40 * 24).hours(), &keep).unwrap();
@@ -689,7 +754,7 @@ mod tests {
         let t0: Timestamp = "2026-10-01T00:00:00Z".parse().unwrap();
         {
             let store = Store::open(&path).unwrap();
-            store.insert_sample(&Sample { at: t0, hop: "dns".into(), status: Status::Fail, rtt_ms: None, jitter_ms: None, loss_pct: Some(100.0) }).unwrap();
+            store.insert_sample(&Sample { at: t0, hop: "dns".into(), status: Status::Fail, rtt_ms: None, jitter_ms: None, loss_pct: Some(100.0), spread: Spread::default() }).unwrap();
         }
         let store = Store::open(&path).unwrap();
         let h = store.load(t0 - 1.hour(), 10).unwrap();
@@ -699,7 +764,7 @@ mod tests {
     }
 
     fn sample(at: Timestamp, hop: &str, rtt_ms: Option<f64>, status: Status) -> Sample {
-        Sample { at, hop: hop.into(), status, rtt_ms, jitter_ms: None, loss_pct: Some(if rtt_ms.is_some() { 0.0 } else { 100.0 }) }
+        Sample { at, hop: hop.into(), status, rtt_ms, jitter_ms: None, loss_pct: Some(if rtt_ms.is_some() { 0.0 } else { 100.0 }), spread: Spread::default() }
     }
 
     fn utc_store() -> Store {

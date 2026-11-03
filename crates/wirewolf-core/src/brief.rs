@@ -566,7 +566,7 @@ mod tests {
         let at = Timestamp::now();
         let snapshot = crate::demo::snapshot("dns_down", at);
         let samples: Vec<Sample> = (0..10)
-            .map(|i| Sample { at: at - jiff::SignedDuration::from_mins(i), hop: "dns".into(), status: if i < 2 { Status::Fail } else { Status::Pass }, rtt_ms: Some(10.0 + i as f64), jitter_ms: None, loss_pct: Some(0.0) })
+            .map(|i| Sample { at: at - jiff::SignedDuration::from_mins(i), hop: "dns".into(), status: if i < 2 { Status::Fail } else { Status::Pass }, rtt_ms: Some(10.0 + i as f64), jitter_ms: None, loss_pct: Some(0.0), spread: Default::default() })
             .rev()
             .collect();
         let brief = build(Input { samples: &samples, ..input(&meta, &snapshot) }, &Options::default());
