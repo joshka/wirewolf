@@ -27,6 +27,20 @@ export interface Band {
   tone: "fail" | "warn"
 }
 
+/** A shaded range between two keys, drawn behind the lines: a burst's min to p95, say. */
+export interface SmokeLayer {
+  lo: string
+  hi: string
+  color: string
+  opacity: number
+}
+
+/** Stretches of a line drawn over in another colour, for example where a hop lost packets. */
+export interface Tint {
+  key: string
+  color: (point: Point) => string | null
+}
+
 export interface Threshold {
   value: number
   label: string
@@ -78,6 +92,8 @@ export function TimeSeriesChart({
   syncId,
   onSelect,
   extra,
+  smoke = [],
+  tint,
   className = "aspect-auto h-64 w-full",
   label,
   children,
@@ -106,6 +122,10 @@ export function TimeSeriesChart({
   onSelect?: (from: number, to: number) => void
   /** Extra text for a series' tooltip row, for example its loss. */
   extra?: (point: Point, series: Series) => ReactNode
+  /** Ranges shaded under the lines, widest first. */
+  smoke?: SmokeLayer[]
+  /** Recolours a line point by point. */
+  tint?: Tint
   className?: string
   /** For screen readers: what the chart shows. */
   label?: string
@@ -115,7 +135,8 @@ export function TimeSeriesChart({
   const config: ChartConfig = Object.fromEntries(series.map((s) => [safe(s.key), { label: s.label, color: s.color }]))
   const { ticks, step: tickStep } = timeTicks(from, to)
   const log = scale === "log"
-  const values = log ? data.flatMap((p) => series.map((s) => p[s.key]).filter((v): v is number => v != null)) : []
+  const keys = [...series.map((s) => s.key), ...smoke.flatMap((l) => [l.lo, l.hi])]
+  const values = log ? data.flatMap((p) => keys.map((k) => p[k]).filter((v): v is number => v != null)) : []
   // A threshold gets headroom, so the limit line reads as a line and not as the chart's top edge.
   const domain: [number, number] | [number, string] = yDomain ?? (log ? logDomain(threshold ? [...values, threshold.value * 2] : values, LOG_FLOOR) : [0, "auto"])
   // log(0) is undefined, so values under the floor sit on it rather than vanishing.
@@ -194,6 +215,7 @@ export function TimeSeriesChart({
           isAnimationActive={false}
           content={<SeriesTooltip series={series} unit={unit} step={step} aggregation={aggregation} extra={extra} />}
         />
+        {smoke.length > 0 && <Smoke data={drawn} layers={smoke} />}
         {series.map((s) => (
           <Line
             key={s.key}
@@ -211,6 +233,7 @@ export function TimeSeriesChart({
             isAnimationActive={false}
           />
         ))}
+        {tint && <Tinted data={data} drawn={drawn} tint={tint} width={series.find((s) => s.key === tint.key)?.weight === "bold" ? 2.5 : 2} />}
         {endLabels && <EndLabels data={drawn} series={series} />}
         <GapLabel data={data} series={series} />
         {children}
@@ -248,6 +271,63 @@ function EndLabels({ data, series }: { data: Point[]; series: Series[] }) {
             {e.s.label}
           </text>
         </g>
+      ))}
+    </g>
+  )
+}
+
+/** The smoke layers as filled paths, broken where either edge is missing. */
+function Smoke({ data, layers }: { data: Point[]; layers: SmokeLayer[] }) {
+  const x = useXAxisScale()
+  const y = useYAxisScale()
+  if (!x || !y) return null
+  const paths = (l: SmokeLayer) => {
+    const runs: { x: number; lo: number; hi: number }[][] = [[]]
+    for (const p of data) {
+      const lo = p[l.lo]
+      const hi = p[l.hi]
+      const px = x(p.t)
+      const ylo = lo == null ? undefined : y(lo)
+      const yhi = hi == null ? undefined : y(hi)
+      if (px == null || ylo == null || yhi == null) {
+        if (runs[runs.length - 1].length) runs.push([])
+        continue
+      }
+      runs[runs.length - 1].push({ x: px, lo: ylo, hi: yhi })
+    }
+    return runs
+      .filter((r) => r.length > 1)
+      .map((r) => `M${r.map((q) => `${q.x},${q.hi}`).join("L")}L${r.reverse().map((q) => `${q.x},${q.lo}`).join("L")}Z`)
+  }
+  return (
+    <g aria-hidden>
+      {layers.flatMap((l, i) => paths(l).map((d, j) => <path key={`${i}-${j}`} d={d} fill={l.color} fillOpacity={l.opacity} />))}
+    </g>
+  )
+}
+
+/**
+ * Redraws the segments of a line that `tint` colours, over the line itself. The colour comes
+ * from the raw points, the position from the drawn ones, which a log scale clamps.
+ */
+function Tinted({ data, drawn, tint, width }: { data: Point[]; drawn: Point[]; tint: Tint; width: number }) {
+  const x = useXAxisScale()
+  const y = useYAxisScale()
+  if (!x || !y) return null
+  const segments: { d: string; color: string }[] = []
+  for (let i = 1; i < data.length; i++) {
+    const [a, b] = [data[i - 1], data[i]]
+    const color = tint.color(a) ?? tint.color(b)
+    const [va, vb] = [drawn[i - 1][tint.key], drawn[i][tint.key]]
+    if (!color || va == null || vb == null) continue
+    const [xa, xb, ya, yb] = [x(a.t), x(b.t), y(va), y(vb)]
+    if (xa == null || xb == null || ya == null || yb == null) continue
+    segments.push({ d: `M${xa},${ya}L${xb},${yb}`, color })
+  }
+  return (
+    <g aria-hidden>
+      {segments.map((s, i) => (
+        <path key={i} d={s.d} stroke={s.color} strokeWidth={width} strokeLinecap="round" fill="none" />
       ))}
     </g>
   )

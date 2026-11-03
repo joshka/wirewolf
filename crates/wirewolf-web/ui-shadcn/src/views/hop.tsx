@@ -4,12 +4,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { bucket, ChartNote, readingNote, TimeChart } from "@/components/charts"
+import { bucket, ChartNote, readingNote, smokeLayers, TimeChart } from "@/components/charts"
 import { hopIcon, IconTile } from "@/components/path"
 import { CauseBadge, SeverityPill, StatusPill } from "@/components/status"
 import { RelTime, useNow } from "@/components/time"
 import { ArrowRight } from "lucide-react"
 import { api, type Hop, type Incident, type Interface, type Sample, type Severity } from "@/lib/api"
+import type { Point } from "@/lib/bucket"
 import { useLive } from "@/lib/live"
 import { findHop } from "@/lib/targets"
 import { linkSpeed, portStatus, total } from "@/lib/ports"
@@ -195,9 +196,9 @@ function HopCharts({ hop, at }: { hop: Hop; at?: string }) {
           <Skeleton className="h-72 w-full" />
         ) : hasSeries ? (
           <div className="flex flex-col gap-2">
-            {hasRtt && <TimeChart data={data} hops={[hop]} metric="rtt" from={from} to={to} step={step} incidents={incidents} blame={hop.id} syncId={`hop-${hop.id}`} endLabels={false} gutter={16} className="aspect-auto h-48 w-full" />}
+            {hasRtt && <TimeChart data={data} hops={[hop]} metric="rtt" from={from} to={to} step={step} incidents={incidents} blame={hop.id} syncId={`hop-${hop.id}`} endLabels={false} gutter={16} spread className="aspect-auto h-48 w-full" />}
             {hasLoss && <TimeChart data={data} hops={[hop]} metric="loss" from={from} to={to} step={step} incidents={incidents} blame={hop.id} syncId={`hop-${hop.id}`} endLabels={false} gutter={16} className="aspect-auto h-28 w-full" />}
-            <ChartNote items={readingNote({ step, scale: hasRtt ? "log" : undefined })} className="px-2">
+            <ChartNote items={[...readingNote({ step, scale: hasRtt ? "log" : undefined }), spreadNote(data, hop.id)]} className="px-2">
               <a
                 href={href(at ? { name: "history", query: { from: String(from), to: String(to), focus: hop.id } } : { name: "history", query: { range, focus: hop.id } })}
                 onClick={onLinkClick}
@@ -349,4 +350,10 @@ function HopIncidents({ hop }: { hop: Hop }) {
       </CardContent>
     </Card>
   )
+}
+
+/** Names the shading, when there is some: what the band is depends on `probe.spread`. */
+function spreadNote(data: Point[], hop: string): string | null {
+  const layers = smokeLayers(data, hop, "")
+  return layers.length > 1 ? "shading: min–max, p10–p90, p25–p75 per burst" : layers.length ? "shading: min–p95 per burst" : null
 }

@@ -69,6 +69,14 @@ describe("bucket", () => {
     const silent = [sample(0, "gw", 2), sample(5, "gw", 2)]
     expect(bucket(silent, from, from + 5 * 60e3, { step: 60e3 }).data.map((p) => p.gw_rtt)).toEqual([2, null, null, null, null, 2])
   })
+  it("keeps the fastest, worst p95, and slowest ping of the bursts in a slot", () => {
+    const burst = (m: number, min: number, p95: number, max: number): Sample => ({ ...sample(m, "gw", 2), rtt_min_ms: min, rtt_p95_ms: p95, rtt_max_ms: max, sent: 20 })
+    const { data } = bucket([burst(0, 1.2, 4, 6), burst(1, 1.0, 80, 190), sample(1, "isp", 8)], from, to, { step: 5 * 60e3 })
+    expect(data[0]).toMatchObject({ gw_min: 1.0, gw_p95: 80, gw_max: 190, gw_sent: 40 })
+    // Hops without a spread get no spread keys, and nothing is invented for graded percentiles.
+    expect(Object.keys(data[0]).filter((k) => k.startsWith("isp_"))).toEqual(["isp_rtt", "isp_loss"])
+    expect(data[0]).not.toHaveProperty("gw_p25")
+  })
   it("summarises as p95 or max", () => {
     const s = [1, 2, 3, 4, 100].map((v, i) => sample(i, "gw", v))
     expect(bucket(s, from, to, { step: 10 * 60e3, agg: "max" }).data[0].gw_rtt).toBe(100)
