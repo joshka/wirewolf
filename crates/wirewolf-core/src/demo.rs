@@ -27,6 +27,7 @@ pub fn scenarios() -> Vec<Scenario> {
         s("wifi_jitter", "Wi-Fi jitter", "No loss and a steady median, but 1 ping in 20 takes 40–200 ms."),
         s("isp_outage", "ISP outage", "The router answers but the provider's network is down."),
         s("dns_down", "DNS down", "The internet answers by IP but the resolver times out."),
+        s("ipv6_broken", "IPv6 broken", "IPv4 works, but IPv6 connections time out."),
         s("captive_portal", "Captive portal", "HTTP is intercepted by a login page."),
         s("bufferbloat", "Bufferbloat", "Latency spikes under load; speed tests grade poorly."),
         s("slow_link", "Slow link", "The host's Ethernet port negotiated 100 Mbps instead of gigabit."),
@@ -41,6 +42,7 @@ enum Kind {
     WifiJitter,
     IspOutage,
     DnsDown,
+    Ipv6Broken,
     CaptivePortal,
     Bufferbloat,
     SlowLink,
@@ -52,6 +54,7 @@ fn kind_at(scenario: &str, elapsed: Duration) -> Kind {
         "wifi_jitter" => Kind::WifiJitter,
         "isp_outage" => Kind::IspOutage,
         "dns_down" => Kind::DnsDown,
+        "ipv6_broken" => Kind::Ipv6Broken,
         "captive_portal" => Kind::CaptivePortal,
         "bufferbloat" => Kind::Bufferbloat,
         "slow_link" => Kind::SlowLink,
@@ -359,6 +362,7 @@ fn hops(kind: Kind) -> Vec<Hop> {
 
     // Internet
     let downstream_skip = isp_down;
+    let v6_broken = kind == Kind::Ipv6Broken;
     let targets = [("Cloudflare", "1.1.1.1:443", 0.0), ("Google", "8.8.8.8:443", 1.3), ("Quad9", "9.9.9.9:443", 2.1)];
     let inet_base = isp.metrics.rtt_ms.unwrap_or(0.0) + 4.5;
     let inet_checks: Vec<Check> = targets
@@ -374,6 +378,8 @@ fn hops(kind: Kind) -> Vec<Hop> {
                 },
                 if downstream_skip {
                     check(&format!("{name} v6"), Status::Skip, "skipped, ISP down", None)
+                } else if v6_broken {
+                    check(&format!("{name} v6"), Status::Fail, "2001:db8::443 — connection timed out (5 tries)", None)
                 } else {
                     check(&format!("{name} v6"), Status::Pass, "TCP handshake over IPv6", Some(v6))
                 },
@@ -387,7 +393,7 @@ fn hops(kind: Kind) -> Vec<Hop> {
         HopMetrics {
             rtt_ms: Some(best),
             jitter_ms: Some(round1(jitter(if bloat { 18.0 } else { 0.5 }, 0.3))),
-            loss_pct: Some(wifi_loss),
+            loss_pct: Some(if v6_broken { 50.0 } else { wifi_loss }),
             spread: burst(best, wifi_tail + if bloat { 50.0 } else { 1.5 }, 5),
         }
     };
@@ -396,8 +402,14 @@ fn hops(kind: Kind) -> Vec<Hop> {
         kind: HopKind::Internet,
         label: "Internet".into(),
         target: Some("Cloudflare · Google · Quad9".into()),
-        status: if downstream_skip { Status::Skip } else if bloat { Status::Warn } else { Status::Pass },
-        summary: if downstream_skip { "skipped — ISP is down".into() } else { summary(&inet_metrics) },
+        status: if downstream_skip { Status::Skip } else if bloat || v6_broken { Status::Warn } else { Status::Pass },
+        summary: if downstream_skip {
+            "skipped — ISP is down".into()
+        } else if v6_broken {
+            format!("IPv6 broken, IPv4 works ({})", summary(&inet_metrics))
+        } else {
+            summary(&inet_metrics)
+        },
         metrics: inet_metrics,
         evidence: vec![ev("method", "TCP :443 handshake × 5 per target"), ev("families", "IPv4 + IPv6")],
         checks: inet_checks,
@@ -558,11 +570,18 @@ async fn speed_test(hub: Hub, kind: Kind) {
 }
 
 /// Fills 24 hours of history ending at `now`: one sample per hop per minute, hourly speed runs,
-/// and three past incidents.
+/// and six past incidents.
 fn backfill(hub: &Hub, now: Timestamp) {
     let start = now - 24.hours();
     // (start minute offset, duration minutes, kind)
-    let episodes = [(4 * 60 + 12, 25, Kind::WifiLoss), (15 * 60 + 40, 6, Kind::IspOutage), (21 * 60 + 5, 3, Kind::DnsDown)];
+    let episodes = [
+        (2 * 60 + 30, 40, Kind::Ipv6Broken),
+        (4 * 60 + 12, 25, Kind::WifiLoss),
+        (9 * 60 + 15, 12, Kind::Ipv6Broken),
+        (15 * 60 + 40, 6, Kind::IspOutage),
+        (17 * 60 + 20, 4, Kind::DnsDown),
+        (21 * 60 + 5, 3, Kind::DnsDown),
+    ];
     let kind_at_minute = |m: i64| {
         episodes
             .iter()
