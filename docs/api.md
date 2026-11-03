@@ -7,7 +7,7 @@ fine; breaking changes need the maintainer's agreement first.
 
 Run the demo server with `cargo run -- serve --demo [--scenario dns_down]`. It listens on
 `http://127.0.0.1:7465` by default (`--listen` or `WIREWOLF_LISTEN` to change). The demo
-backfills 24h of history with three past incidents and an evening of bufferbloat, then
+backfills 24h of history with six past incidents and an evening of bufferbloat, then
 publishes a live snapshot every 2s.
 
 ## Conventions
@@ -246,7 +246,8 @@ set, wins over `log.filter`.
 
 ## Demo scenarios
 
-`healthy`, `wifi_loss`, `isp_outage`, `dns_down`, `captive_portal`, `bufferbloat`,
+`healthy`, `wifi_loss`, `isp_outage`, `dns_down`, `ipv6_broken` (IPv4 works, IPv6 times out; 1.12),
+`captive_portal`, `bufferbloat`,
 `slow_link` (the host's port negotiated 100 Mbps; 1.6), `wifi_jitter` (no loss and a steady
 median, but the slowest pings take 40–200 ms; 1.10), and `flapping` (healthy and ISP outage alternate every 40s, which exercises the live incident
 open/close).
