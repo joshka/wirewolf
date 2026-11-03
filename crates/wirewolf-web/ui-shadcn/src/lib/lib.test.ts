@@ -6,6 +6,7 @@ import { duration, mbps, ms, pct, relative } from "./format"
 import { linkSpeed, portStatus, total } from "./ports"
 import { isPeak, methodology, periodReport, periodReportText, reportText } from "./report"
 import { uptime } from "./uptime"
+import { familySplit, groupByPattern, worksGrid } from "./patterns"
 import { href, parse } from "./router"
 
 const at = (min: number) => new Date(Date.UTC(2026, 9, 24, 0, min)).toISOString()
@@ -269,6 +270,24 @@ describe("periodReport", () => {
     expect(r.down).toBe((30 + 10 + 30) * 60e3)
   })
 
+  it("counts partial provider outages apart from full ones and groups by pattern", () => {
+    const v6 = (id: string, a: number, b: number) => ({ ...inc(id, a, b, "internet", "degraded"), pattern: "ipv6_broken" as const })
+    const r = periodReport([v6("a", 10, 50), inc("isp", 60, 70, "isp"), v6("b", 80, 92), { ...inc("dns", 100, 104, "dns"), pattern: "dns_only" as const }], [], { down: null, up: null }, now, 1)
+    expect(r.providerPartial.map((i) => i.id)).toEqual(["a", "b"])
+    expect(r.providerPartialTime).toBe(52 * 60e3)
+    expect(r.providerDown).toBe(10 * 60e3)
+    expect(r.degraded).toBe(52 * 60e3)
+    expect(r.patterns.map((g) => [g.pattern, g.incidents.length, g.total / 60e3])).toEqual([
+      ["ipv6_broken", 2, 52],
+      ["other", 1, 10],
+      ["dns_only", 1, 4],
+    ])
+    const text = periodReportText(r, { down: null, up: null }, null)
+    expect(text).toContain("Provider-side outages: 1, down for 10 min in total.")
+    expect(text).toContain("Provider-side partial outages: 2, degraded for 52 min in total (IPv6 only).")
+    expect(text).toContain("can't see where your router sends lookups")
+  })
+
   it("counts tests under 80% of the plan", () => {
     const r = periodReport([], [run(10, 900, 900), run(20, 700, 900), run(30, 950, 100)], { down: 1000, up: 1000 }, now, 1)
     expect(r.medianDown).toBe(900)
@@ -318,5 +337,36 @@ describe("methodology", () => {
     const off = methodology({ ...config, speed: { ...config.speed, interval: "0" } }, null)
     expect(off.some((l) => l.startsWith("Speed tests"))).toBe(false)
     expect(off[0]).toContain("Every 30s")
+  })
+})
+
+describe("patterns", () => {
+  const checks = (pairs: [string, "pass" | "fail", number | null][]) => pairs.map(([name, status, rtt_ms]) => ({ name, status, detail: "", rtt_ms }))
+  const hop = (summary: string, c: ReturnType<typeof checks>, target: string | null = null) => ({ summary, checks: c, target }) as unknown as Hop
+
+  it("shows each service over both families when one is broken", () => {
+    const h = hop("IPv6 broken, IPv4 works (8 ms, 50% loss)", checks([["Cloudflare v4", "pass", 8.1], ["Cloudflare v6", "fail", null], ["Google v4", "pass", 12.4], ["Google v6", "fail", null]]))
+    expect(familySplit(h)).toBe("IPv4 ok · IPv6 down")
+    expect(worksGrid("ipv6_broken", h)).toEqual({
+      columns: ["Cloudflare", "Google"],
+      rows: [
+        { label: "IPv4", cells: [{ ok: true, text: "8.1 ms" }, { ok: true, text: "12 ms" }] },
+        { label: "IPv6", cells: [{ ok: false, text: "timed out" }, { ok: false, text: "timed out" }] },
+      ],
+    })
+    expect(familySplit(hop("8 ms, no loss", []))).toBeNull()
+  })
+
+  it("names the system resolver in the DNS grid", () => {
+    const g = worksGrid("dns_only", hop("", checks([["System resolver", "fail", null], ["Cloudflare 1.1.1.1", "pass", 11]]), "192.0.2.1"))
+    expect(g?.rows.map((r) => [r.label, r.cells[0].ok])).toEqual([
+      ["System resolver (192.0.2.1)", false],
+      ["Cloudflare 1.1.1.1", true],
+    ])
+  })
+
+  it("keeps an ongoing incident's time up to now", () => {
+    const g = groupByPattern([{ id: "x", started: new Date(0).toISOString(), ended: null, severity: "down", headline: "", blame: null, evidence: {} as Incident["evidence"], pattern: "isp_down" }], 60e3)
+    expect(g[0].total).toBe(60e3)
   })
 })

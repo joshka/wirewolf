@@ -70,7 +70,22 @@ export interface Verdict {
   confidence_reason?: string | null
   steps?: Step[]
   held_cycles?: number | null
+  /** The kind of problem, when it matches a known one (1.12). */
+  pattern?: Pattern | null
 }
+
+/** A known kind of problem (1.12). Treat any other value as "other". */
+export type Pattern =
+  | "ipv6_broken"
+  | "ipv4_broken"
+  | "dns_only"
+  | "wifi_local"
+  | "isp_down"
+  | "internet_down"
+  | "portal"
+  | "congestion"
+  | "port_link"
+  | "other"
 
 /** One check behind a verdict (1.8). */
 export interface Step {
@@ -201,6 +216,8 @@ export interface Incident {
   headline: string
   blame: string | null
   evidence: Snapshot
+  /** The verdict's pattern at the worst point (1.12). */
+  pattern?: Pattern | null
 }
 
 export interface Meta {

@@ -1,6 +1,7 @@
 import type { Config, Incident, Meta, Snapshot, SpeedRun } from "./api"
 import { absolute, duration, mbps, ms, pct } from "./format"
 import { PLAN_SHORTFALL, type Plan } from "./live"
+import { groupByPattern, patternInfo, type PatternGroup } from "./patterns"
 
 /** A plain-text summary to paste into an ISP support chat or email. */
 export function reportText(i: Incident, meta: Meta | null): string {
@@ -46,6 +47,14 @@ export interface PeriodReport {
   providerDown: number
   /** Milliseconds of any Down incident, within the period. */
   down: number
+  /** Provider-side incidents that were degraded but never down: partial outages, like IPv6 breaking. */
+  providerPartial: Incident[]
+  /** Milliseconds of those, within the period. */
+  providerPartialTime: number
+  /** Milliseconds of Degraded incidents, within the period. */
+  degraded: number
+  /** Incidents in the period grouped by pattern, most time first. */
+  patterns: PatternGroup[]
   /** Completed speed tests in the period, oldest first. */
   tests: SpeedRun[]
   medianDown: number | null
@@ -105,6 +114,8 @@ export function periodReport(incidents: Incident[], runs: SpeedRun[], plan: Plan
   const inPeriod = incidents.filter((i) => end(i) > from && new Date(i.started).getTime() < now).sort((a, b) => a.started.localeCompare(b.started))
   const provider = inPeriod.filter((i) => i.blame != null && PROVIDER.has(i.blame))
   const downTime = (list: Incident[]) => list.filter((i) => i.severity === "down").reduce((a, i) => a + inside(i), 0)
+  const providerPartial = provider.filter((i) => i.severity === "degraded")
+  const time = (list: Incident[]) => list.reduce((a, i) => a + inside(i), 0)
   const tests = runs
     .filter((r) => r.state === "complete" && new Date(r.started).getTime() >= from && new Date(r.started).getTime() <= now)
     .sort((a, b) => a.started.localeCompare(b.started))
@@ -116,6 +127,10 @@ export function periodReport(incidents: Incident[], runs: SpeedRun[], plan: Plan
     provider,
     providerDown: downTime(provider),
     down: downTime(inPeriod),
+    providerPartial,
+    providerPartialTime: time(providerPartial),
+    degraded: time(inPeriod.filter((i) => i.severity === "degraded")),
+    patterns: groupByPattern(inPeriod, now, from),
     tests,
     medianDown: median(downs(tests)),
     medianUp: median(ups(tests)),
@@ -158,6 +173,9 @@ export function methodology(config: Config | null, snapshot: Snapshot | null): s
   return lines
 }
 
+/** "IPv6 only", or the patterns of the partial outages joined. */
+const partialKinds = (r: PeriodReport) => [...new Set(r.providerPartial.map((i) => patternInfo(i.pattern).label))].join(", ")
+
 const msSpan = (v: number) => duration(new Date(0).toISOString(), new Date(v).toISOString())
 
 /** The connection report as plain text, for an email or a support chat. */
@@ -167,9 +185,21 @@ export function periodReportText(r: PeriodReport, plan: Plan, meta: Meta | null,
     `Connection report (wirewolf${meta ? ` ${meta.version} on ${meta.host}` : ""})`,
     `Period: ${date(r.from)} to ${date(r.to)}`,
     "",
-    `Provider-side outages: ${r.provider.length}, down for ${msSpan(r.providerDown)} in total.`,
-    `All incidents: ${r.incidents.length}, down for ${msSpan(r.down)} in total.`,
+    `Provider-side outages: ${r.provider.length - r.providerPartial.length}, down for ${msSpan(r.providerDown)} in total.`,
+    ...(r.providerPartial.length > 0
+      ? [`Provider-side partial outages: ${r.providerPartial.length}, degraded for ${msSpan(r.providerPartialTime)} in total (${partialKinds(r)}).`]
+      : []),
+    `All incidents: ${r.incidents.length}, down for ${msSpan(r.down)} and degraded for ${msSpan(r.degraded)} in total.`,
   ]
+  if (r.patterns.length > 0) {
+    lines.push("", "Repeated problems:")
+    for (const g of r.patterns) {
+      const info = patternInfo(g.pattern)
+      const times = `${g.incidents.length} ${g.incidents.length === 1 ? "time" : "times"}`
+      lines.push(`  ${info.label.padEnd(14)} ${times.padEnd(9)} ${msSpan(g.total).padStart(8)}  ${info.what}${g.pattern === "other" ? "" : `; ${info.sideLabel.toLowerCase()}`}`)
+      if (info.unseen) lines.push(`  ${"".padEnd(14)} ${info.unseen}`)
+    }
+  }
   if (r.tests.length > 0) {
     const share = (v: number | null, p: number | null) => (v != null && p != null ? ` (${Math.round((v / p) * 100)}% of the ${p} Mbps plan)` : "")
     lines.push(
