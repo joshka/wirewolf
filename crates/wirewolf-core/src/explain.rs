@@ -7,7 +7,7 @@
 //! is collateral, and a hop that passed despite a number over its limit is excused.
 
 use crate::config::{Limits, Thresholds};
-use crate::model::{Confidence, Hop, HopKind, Severity, Status, Step, StepRole, Target, Verdict};
+use crate::model::{Confidence, Hop, HopKind, Pattern, Severity, Status, Step, StepRole, Target, Verdict};
 
 /// Fills the explanation fields of a path verdict.
 pub fn explain(verdict: &mut Verdict, hops: &[Hop], limits: &Thresholds) {
@@ -24,7 +24,11 @@ pub fn explain(verdict: &mut Verdict, hops: &[Hop], limits: &Thresholds) {
         })
         .collect();
     let cause = blamed.map(|i| &hops[i]);
-    verdict.bottom_line = Some(bottom_line(verdict.severity, cause).into());
+    verdict.bottom_line = Some(match (verdict.pattern, cause) {
+        (Some(Pattern::Ipv6Broken | Pattern::Ipv4Broken), Some(h)) => family_bottom_line(h),
+        (Some(Pattern::DnsOnly), Some(h)) if verdict.severity == Severity::Down => dns_bottom_line(h).unwrap_or_else(|| bottom_line(verdict.severity, cause).into()),
+        _ => bottom_line(verdict.severity, cause).into(),
+    });
     verdict.confidence_reason = Some(confidence_reason(verdict, cause));
 }
 
@@ -181,6 +185,7 @@ fn step(hop: &Hop, role: StepRole, inherits: bool, t: &Thresholds) -> Step {
             };
             let saw = match (hop.status, hop.metrics.loss_pct, hop.metrics.rtt_ms) {
                 (Status::Fail, ..) => "No connection completed".into(),
+                _ if crate::diagnose::broken_family(hop).is_some() => family_saw(hop),
                 (_, Some(l), Some(r)) if l > 0.0 => format!("{l:.0}% of connections failed; {} when they worked", ms(r)),
                 (_, _, Some(r)) => format!("All connected; fastest {}", ms(r)),
                 _ => sentence(&hop.summary),
@@ -188,7 +193,7 @@ fn step(hop: &Hop, role: StepRole, inherits: bool, t: &Thresholds) -> Step {
             let means = match role {
                 StepRole::Collateral => "Also wrong, but this traffic passes through the problem above first, so it inherits it. Not a separate fault.".into(),
                 StepRole::Cause if hop.status == Status::Fail => "Your router answers, but no internet service accepts a connection. Usually the modem or your provider.".into(),
-                StepRole::Cause if hop.summary.contains("broken") => "One kind of address (IPv4 or IPv6) doesn't work while the other does. Most sites still load, some won't.".into(),
+                StepRole::Cause if crate::diagnose::broken_family(hop).is_some() => format!("Only {} fails, at every service, so it isn't the services and it isn't loss. Most sites still load, some won't.", crate::diagnose::broken_family(hop).unwrap_or("one family")),
                 StepRole::Cause => "Everything inside your home is fine, but the internet is slow or lossy past your router. If it lasts, it's likely your provider.".into(),
                 _ if inherits => "Reachable. The loss here comes from the problem above, which this traffic passes through.".into(),
                 _ => "The internet is reachable and responsive.".into(),
@@ -260,6 +265,48 @@ fn bottom_line(severity: Severity, cause: Option<&Hop>) -> &'static str {
     }
 }
 
+/// Connections that completed and were tried for one address family (`v4` or `v6`), from the
+/// internet hop's per-target checks, with the fastest that worked.
+fn family_counts(hop: &Hop, family: &str) -> (usize, usize, Option<f64>) {
+    let checks: Vec<_> = hop.checks.iter().filter(|c| c.name.ends_with(&format!(" {family}")) && c.status != Status::NotApplicable).collect();
+    let ok = checks.iter().filter(|c| matches!(c.status, Status::Pass | Status::Warn)).count();
+    let best = checks.iter().filter_map(|c| c.rtt_ms).fold(None, |a: Option<f64>, r| Some(a.map_or(r, |a| a.min(r))));
+    (ok, checks.len(), best)
+}
+
+/// "IPv4: 3 of 3 services connected, 8.1 ms. IPv6: 0 of 3 (timed out)"
+fn family_saw(hop: &Hop) -> String {
+    let part = |label: &str, family: &str| {
+        let (ok, n, best) = family_counts(hop, family);
+        match best {
+            Some(r) if ok > 0 => format!("{label}: {ok} of {n} services connected, {}", ms(r)),
+            _ => format!("{label}: {ok} of {n} services connected"),
+        }
+    };
+    format!("{}. {}", part("IPv4", "v4"), part("IPv6", "v6"))
+}
+
+fn family_bottom_line(hop: &Hop) -> String {
+    let (broken, works) = if crate::diagnose::broken_family(hop) == Some("IPv4") { ("IPv4", "IPv6") } else { ("IPv6", "IPv4") };
+    format!(
+        "Your home network and your {works} connection are fine. {broken} connections fail past your router, so apps that try {broken} first can stall for a few seconds before falling back. That's your router's or your provider's {broken}, not your Wi-Fi."
+    )
+}
+
+/// The DNS bottom line when public resolvers answer and the system one doesn't. `None` when
+/// the checks don't show that split.
+fn dns_bottom_line(hop: &Hop) -> Option<String> {
+    let system = hop.checks.iter().find(|c| c.name.starts_with("System"))?;
+    let public_ok = hop.checks.iter().any(|c| !c.name.starts_with("System") && c.status == Status::Pass);
+    if system.status != Status::Fail || !public_ok {
+        return None;
+    }
+    let resolver = hop.target.as_deref().unwrap_or("the system resolver");
+    Some(format!(
+        "Your connection works and public resolvers answer. Only the resolver this machine uses ({resolver}) isn't answering, so websites look down. If that's your router, it often just passes lookups on to your provider, and wirewolf can't see which of the two has stopped."
+    ))
+}
+
 /// The hop as the reader would call it.
 fn name(hop: &Hop) -> &'static str {
     match hop.kind {
@@ -283,6 +330,10 @@ fn confidence_reason(v: &Verdict, cause: Option<&Hop>) -> String {
         (Severity::Down, Some(h)) if crate::diagnose::inferred(h) => format!("nothing past your router answers, but {} couldn't be probed directly (that needs a raw socket), so the break could be there or further out", name(h)),
         (Severity::Down, Some(h)) if h.checks.len() >= 2 => format!("{} separate checks on {} agree, and everything past it fails the same way", h.checks.len(), name(h)),
         (Severity::Down, Some(h)) => format!("one check on {} failed and nothing past it could be reached, but there's only that one check to go on", name(h)),
+        (_, Some(h)) if crate::diagnose::broken_family(h).is_some() => {
+            let (ok, n, _) = family_counts(h, if crate::diagnose::broken_family(h) == Some("IPv6") { "v4" } else { "v6" });
+            format!("{} failed at every service while {ok} of {n} connected over the other, a split that random loss doesn't make", crate::diagnose::broken_family(h).unwrap_or("one family"))
+        }
         (_, Some(h)) => format!("there's one clear signal at {} and the checks after it fit, but slowness and loss can come and go", name(h)),
         _ => "only some checks have run".to_string(),
     };

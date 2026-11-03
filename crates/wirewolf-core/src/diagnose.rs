@@ -7,7 +7,7 @@
 
 use crate::config::Thresholds;
 use crate::explain::{explain, explain_target};
-use crate::model::{Confidence, Hop, HopKind, Severity, Status, Target, Verdict};
+use crate::model::{Confidence, Hop, HopKind, Pattern, Severity, Status, Target, Verdict};
 
 /// Diagnoses a path with the default limits. `hops` must be in path order.
 pub fn diagnose(hops: &[Hop]) -> Verdict {
@@ -17,6 +17,7 @@ pub fn diagnose(hops: &[Hop]) -> Verdict {
 /// Diagnoses a path and explains it against the configured limits. `hops` must be in path order.
 pub fn diagnose_with(hops: &[Hop], limits: &Thresholds) -> Verdict {
     let mut verdict = conclude(hops);
+    verdict.pattern = pattern(&verdict, hops);
     explain(&mut verdict, hops, limits);
     verdict
 }
@@ -106,6 +107,46 @@ fn conclude(hops: &[Hop]) -> Verdict {
 
 type Explanation = (String, String, Option<String>);
 
+/// The kind of problem the verdict describes, from the blamed hop and how it went wrong.
+fn pattern(verdict: &Verdict, hops: &[Hop]) -> Option<Pattern> {
+    let hop = hops.iter().find(|h| Some(&h.id) == verdict.blame.as_ref())?;
+    let down = verdict.severity == Severity::Down;
+    Some(match hop.kind {
+        HopKind::Host if down => return None,
+        HopKind::Host => {
+            if explain_port(hop).is_some() {
+                Pattern::PortLink
+            } else {
+                Pattern::WifiLocal
+            }
+        }
+        HopKind::Gateway => Pattern::WifiLocal,
+        HopKind::Isp if down => Pattern::IspDown,
+        HopKind::Isp => Pattern::Congestion,
+        HopKind::Internet if down => Pattern::InternetDown,
+        HopKind::Internet => match broken_family(hop) {
+            Some("IPv6") => Pattern::Ipv6Broken,
+            Some(_) => Pattern::Ipv4Broken,
+            None => Pattern::Congestion,
+        },
+        HopKind::Dns => Pattern::DnsOnly,
+        HopKind::Web if down => Pattern::Portal,
+        HopKind::Web => return None,
+    })
+}
+
+/// The address family that fails while the other works, from the internet hop's summary,
+/// which the live assess step words "IPv6 broken, IPv4 works (…)" or the reverse.
+pub fn broken_family(hop: &Hop) -> Option<&'static str> {
+    if hop.summary.starts_with("IPv6 broken") {
+        Some("IPv6")
+    } else if hop.summary.starts_with("IPv4 broken") {
+        Some("IPv4")
+    } else {
+        None
+    }
+}
+
 /// The hop's status was derived from other hops rather than measured (the ISP edge when TTL
 /// probes aren't possible).
 pub fn inferred(hop: &Hop) -> bool {
@@ -138,7 +179,7 @@ fn explain_failure(hop: &Hop, status_of: &dyn Fn(HopKind) -> Option<Status>) -> 
         HopKind::Dns if status_of(HopKind::Internet) == Some(Status::Pass) => (
             s("DNS is failing — the internet is reachable by IP"),
             s("Hosts answer by IP address, but names don't resolve. Websites will look down."),
-            Some(s("Switch resolver (for example 1.1.1.1) or restart the router's DNS forwarder.")),
+            Some(s("Restart the router. If it keeps happening, set the router's DNS to 1.1.1.1. If the router just passes lookups on to your provider, their DNS is the cause.")),
         ),
         HopKind::Dns => (
             s("DNS is failing"),
@@ -183,16 +224,10 @@ fn explain_port(hop: &Hop) -> Option<Explanation> {
     Some((check.detail.clone(), detail.into(), Some(hint.into())))
 }
 
-/// One address family failing while the other works. The live assess step words the summary
-/// "IPv6 broken, IPv4 works (…)" or the reverse.
+/// One address family failing while the other works.
 fn explain_family(hop: &Hop) -> Option<Explanation> {
-    let (broken, works) = if hop.summary.starts_with("IPv6 broken") {
-        ("IPv6", "IPv4")
-    } else if hop.summary.starts_with("IPv4 broken") {
-        ("IPv4", "IPv6")
-    } else {
-        return None;
-    };
+    let broken = broken_family(hop)?;
+    let works = if broken == "IPv6" { "IPv4" } else { "IPv6" };
     Some((
         format!("{broken} is broken; {works} still works"),
         format!(
@@ -221,7 +256,7 @@ fn explain_degraded(hop: &Hop) -> Explanation {
         HopKind::Isp => "at your internet provider",
         // The internet hop is the anycast targets, so slowness there isn't pinned on the ISP.
         HopKind::Internet => "reaching the internet",
-        HopKind::Dns => "in name resolution",
+        HopKind::Dns => "in name lookups",
         HopKind::Web => "in web requests",
     };
     if lossy {
@@ -418,7 +453,7 @@ mod path_tests {
 
     #[test]
     fn degraded_headlines_name_each_side() {
-        for (id, side) in [("internet", "reaching the internet"), ("dns", "in name resolution"), ("web", "in web requests")] {
+        for (id, side) in [("internet", "reaching the internet"), ("dns", "in name lookups"), ("web", "in web requests")] {
             let v = diagnose(&with(path(), id, |h| h.status = Status::Warn));
             assert_eq!(v.headline, format!("Slow {side}"));
         }
@@ -448,6 +483,56 @@ mod path_tests {
             h.summary = "IPv4 broken, IPv6 works (9.1 ms, no loss)".into();
         }));
         assert_eq!(v.headline, "IPv4 is broken; IPv6 still works");
+    }
+
+    #[test]
+    fn a_broken_family_is_named_as_a_split_not_as_loss() {
+        let v = diagnose(&with(path(), "internet", |h| {
+            h.status = Status::Warn;
+            h.summary = "IPv6 broken, IPv4 works (9.1 ms, 50% loss)".into();
+            h.metrics.loss_pct = Some(50.0);
+            h.checks = ["Cloudflare", "Google"]
+                .iter()
+                .flat_map(|n| {
+                    [
+                        Check { name: format!("{n} v4"), status: Status::Pass, detail: String::new(), rtt_ms: Some(9.1) },
+                        Check { name: format!("{n} v6"), status: Status::Fail, detail: String::new(), rtt_ms: None },
+                    ]
+                })
+                .collect();
+        }));
+        assert_eq!(v.pattern, Some(Pattern::Ipv6Broken));
+        let bottom = v.bottom_line.unwrap();
+        assert!(bottom.contains("IPv4 connection are fine"), "{bottom}");
+        assert!(!bottom.contains("lossy"), "{bottom}");
+        let step = v.steps.iter().find(|s| s.hop == "internet").unwrap();
+        assert_eq!(step.saw, "IPv4: 2 of 2 services connected, 9.1 ms. IPv6: 0 of 2 services connected");
+        assert!(v.confidence_reason.unwrap().contains("IPv6 failed at every service"));
+    }
+
+    #[test]
+    fn dns_failing_with_public_resolvers_up_says_whose_it_might_be() {
+        let v = diagnose(&with(fail_at("dns"), "dns", |h| {
+            h.target = Some("192.168.1.1".into());
+            h.checks = vec![
+                Check { name: "System resolver".into(), status: Status::Fail, detail: String::new(), rtt_ms: None },
+                Check { name: "Cloudflare 1.1.1.1".into(), status: Status::Pass, detail: String::new(), rtt_ms: Some(11.0) },
+            ];
+        }));
+        assert_eq!(v.pattern, Some(Pattern::DnsOnly));
+        let bottom = v.bottom_line.unwrap();
+        assert!(bottom.contains("(192.168.1.1)") && bottom.contains("can't see"), "{bottom}");
+    }
+
+    #[test]
+    fn each_kind_of_break_has_a_pattern() {
+        assert_eq!(diagnose(&path()).pattern, None);
+        assert_eq!(diagnose(&fail_at("gateway")).pattern, Some(Pattern::WifiLocal));
+        assert_eq!(diagnose(&fail_at("isp")).pattern, Some(Pattern::IspDown));
+        assert_eq!(diagnose(&fail_at("internet")).pattern, Some(Pattern::InternetDown));
+        assert_eq!(diagnose(&fail_at("web")).pattern, Some(Pattern::Portal));
+        let slow = diagnose(&with(path(), "internet", |h| h.status = Status::Warn));
+        assert_eq!(slow.pattern, Some(Pattern::Congestion));
     }
 
     #[test]
