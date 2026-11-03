@@ -89,6 +89,10 @@ pub fn attach_store(hub: &Hub, config: &Config) -> anyhow::Result<()> {
     if !history.interrupted.is_empty() {
         tokio::spawn(notify::interrupted(hub.clone(), history.interrupted));
     }
+    // A database in memory can't be opened twice, so history then stops at what the hub keeps.
+    if !db.as_os_str().is_empty() {
+        hub.set_archive(std::sync::Arc::new(store::Reader::open(db)?));
+    }
     let retention = store::Retention::from_config(&config.storage)?;
     tokio::spawn(store::follow(hub.clone(), store, retention));
     Ok(())
@@ -252,13 +256,14 @@ pub async fn run(hub: Hub, mut config: Arc<Config>) {
 /// One line with the settings that shape the probes and how much they log, never secrets.
 fn log_settings(config: &Config) {
     tracing::info!(
-        "probing every {:#}, {} targets, {} sites; speed test {}; history {} for {:#}",
+        "probing every {:#}, {} targets, {} sites; speed test {}; history {}, every sample for {}, hourly for {}",
         jiff::SignedDuration::try_from(config.probe.interval.0).unwrap_or_default(),
         config.targets.len(),
         config.web.sites.len(),
         if config.speed.interval.0.is_zero() { "off".to_owned() } else { format!("{} every {:#}", config.speed.backend, jiff::SignedDuration::try_from(config.speed.interval.0).unwrap_or_default()) },
         if config.storage.db.as_os_str().is_empty() { "in memory".to_owned() } else { config.storage.db.display().to_string() },
-        jiff::SignedDuration::try_from(config.storage.retention.0).unwrap_or_default(),
+        config.storage.retention,
+        config.storage.hourly_retention,
     );
 }
 

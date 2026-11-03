@@ -12,13 +12,26 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, RwLock};
 
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use tokio::sync::{broadcast, mpsc};
 
 use crate::config::Incidents;
 use crate::editor::Editor;
 use crate::logs::Logs;
 use crate::model::{Activity, ActivityKind, ConfigView, Event, Incident, Meta, Sample, Severity, Snapshot, SpeedRun, SpeedState};
+
+/// How long a window [`Hub::history`] answers with every sample. Longer ones get hourly
+/// summaries. The hub keeps about this much in memory too.
+pub const RAW_WINDOW: SignedDuration = SignedDuration::from_hours(48);
+
+/// History older than the hub keeps in memory, read from storage. Calls block.
+pub trait Archive: Send + Sync + std::fmt::Debug {
+    /// Every sample in `since..=until`, in time order.
+    fn samples(&self, hop: Option<&str>, since: Timestamp, until: Timestamp) -> Result<Vec<Sample>, String>;
+    /// Summaries of the closed hours that start in `since..until`, in time order, as samples
+    /// with `span_s`.
+    fn hourly(&self, hop: Option<&str>, since: Timestamp, until: Timestamp) -> Result<Vec<Sample>, String>;
+}
 
 /// How many samples to keep in memory (about 48h of 20 hops and targets at one sample per 30s).
 const SAMPLE_CAPACITY: usize = 20 * 2 * 60 * 48;
@@ -66,6 +79,7 @@ struct State {
     config: Option<ConfigView>,
     editor: Option<Arc<Editor>>,
     logs: Option<Arc<Logs>>,
+    archive: Option<Arc<dyn Archive>>,
     activity: VecDeque<Activity>,
     next_activity: u64,
     policy: Incidents,
@@ -92,6 +106,7 @@ impl Hub {
                     config: None,
                     editor: None,
                     logs: None,
+                    archive: None,
                     activity: VecDeque::new(),
                     next_activity: 1,
                     policy: Incidents::default(),
@@ -125,6 +140,47 @@ impl Hub {
             .filter(|s| until.is_none_or(|t| s.at <= t))
             .cloned()
             .collect()
+    }
+
+    /// Samples for `/history`: from memory when it covers `since`, otherwise from the
+    /// [`Archive`], as hourly summaries when the window is longer than [`RAW_WINDOW`]. Blocks
+    /// while it reads the archive.
+    pub fn history(&self, hop: Option<&str>, since: Option<Timestamp>, until: Option<Timestamp>) -> Result<Vec<Sample>, String> {
+        let (Some(since), Some(archive)) = (since, self.read().archive.clone()) else {
+            return Ok(self.samples(hop, since, until));
+        };
+        let until_or_now = until.unwrap_or_else(Timestamp::now);
+        if until_or_now.duration_since(since) <= RAW_WINDOW {
+            return self.every_sample(hop, Some(since), until);
+        }
+        let oldest = self.read().samples.front().map(|s| s.at);
+        // Whole hours, so the first summary isn't left out for starting before `since`.
+        let hour = Timestamp::from_second(since.as_second().div_euclid(3600) * 3600).unwrap_or(since);
+        let mut out = archive.hourly(hop, hour, until_or_now)?;
+        // The hours not summarised yet, as samples.
+        let rest = out.iter().map(|s| s.at + SignedDuration::from_secs(s.span_s.unwrap_or(0).into())).max().unwrap_or(since).max(since);
+        if oldest.is_some_and(|t| t <= rest) {
+            out.extend(self.samples(hop, Some(rest), until));
+        } else {
+            out.extend(archive.samples(hop, rest, until_or_now)?);
+        }
+        Ok(out)
+    }
+
+    /// Every sample in the window, from memory when it covers `since`, otherwise from the
+    /// [`Archive`]. Blocks while it reads the archive.
+    pub fn every_sample(&self, hop: Option<&str>, since: Option<Timestamp>, until: Option<Timestamp>) -> Result<Vec<Sample>, String> {
+        let archive = self.read().archive.clone();
+        let oldest = self.read().samples.front().map(|s| s.at);
+        match (since, archive) {
+            (Some(since), Some(archive)) if oldest.is_none_or(|t| t > since) => archive.samples(hop, since, until.unwrap_or_else(Timestamp::now)),
+            _ => Ok(self.samples(hop, since, until)),
+        }
+    }
+
+    /// Lets [`Hub::history`] read further back than memory.
+    pub fn set_archive(&self, archive: Arc<dyn Archive>) {
+        self.write().archive = Some(archive);
     }
 
     /// Speed runs, newest first.
@@ -532,6 +588,56 @@ mod tests {
                 assert!(v.confidence_reason.unwrap().contains("held for 4 checks"));
             }
         }
+    }
+
+    /// An archive with a sample every 10 minutes and a summary for every hour before `summarised`.
+    #[derive(Debug)]
+    struct FakeArchive {
+        summarised: Timestamp,
+    }
+
+    fn at(hour: f64) -> Timestamp {
+        Timestamp::from_second((hour * 3600.0) as i64).unwrap()
+    }
+
+    fn point(t: Timestamp, span_s: Option<u32>) -> Sample {
+        Sample { at: t, hop: "gateway".into(), status: crate::model::Status::Pass, rtt_ms: Some(1.0), jitter_ms: None, loss_pct: None, spread: Default::default(), span_s }
+    }
+
+    impl Archive for FakeArchive {
+        fn samples(&self, _: Option<&str>, since: Timestamp, until: Timestamp) -> Result<Vec<Sample>, String> {
+            let first = since.as_second().div_euclid(600) * 600;
+            Ok((0..).map(|i| Timestamp::from_second(first + i * 600).unwrap()).skip_while(|t| *t < since).take_while(|t| *t <= until).map(|t| point(t, None)).collect())
+        }
+
+        fn hourly(&self, _: Option<&str>, since: Timestamp, until: Timestamp) -> Result<Vec<Sample>, String> {
+            let end = until.min(self.summarised);
+            Ok((0..).map(|h| since + SignedDuration::from_hours(h)).take_while(|t| *t < end).map(|t| point(t, Some(3600))).collect())
+        }
+    }
+
+    #[test]
+    fn history_reads_the_archive_past_memory_and_summarises_long_windows() {
+        let hub = hub(2, 2);
+        // Memory holds hours 100 to 101; the archive has everything, summarised up to hour 99.
+        hub.load_history((0..=6).map(|i| point(at(100.0) + SignedDuration::from_mins(10 * i), None)).collect(), vec![], vec![]);
+        // Without an archive, memory is all there is.
+        assert_eq!(hub.history(None, Some(at(50.0)), Some(at(101.0))).unwrap().len(), 7);
+        hub.set_archive(Arc::new(FakeArchive { summarised: at(99.0) }));
+
+        // A short window memory covers.
+        assert_eq!(hub.history(None, Some(at(100.5)), Some(at(101.0))).unwrap().len(), 4);
+        // A short window before memory: every sample from the archive.
+        let short = hub.history(None, Some(at(80.0)), Some(at(81.0))).unwrap();
+        assert_eq!((short.len(), short.iter().all(|s| s.span_s.is_none())), (7, true));
+        // A long window: summaries from half past hour 40 (so hour 40's is in), then samples
+        // from the archive for hours 99 and 100 not summarised yet.
+        let long = hub.history(None, Some(at(40.5)), Some(at(101.0))).unwrap();
+        let (summaries, samples): (Vec<_>, Vec<_>) = long.iter().partition(|s| s.span_s.is_some());
+        assert_eq!((summaries.len(), summaries[0].at), (59, at(40.0)));
+        assert_eq!((samples.len(), samples[0].at, samples.last().unwrap().at), (13, at(99.0), at(101.0)));
+        // Without `since`, memory, as before 1.11.
+        assert_eq!(hub.history(None, None, None).unwrap().len(), 7);
     }
 
     #[test]

@@ -16,7 +16,8 @@ import { useLive } from "@/lib/live"
 import { href, navigate, type HistoryQuery } from "@/lib/router"
 import { cn } from "@/lib/utils"
 
-export const RANGES = { "15m": 15 * 60e3, "1h": 3600e3, "6h": 6 * 3600e3, "24h": 24 * 3600e3, "2d": 48 * 3600e3 } as const
+const DAY = 24 * 3600e3
+export const RANGES = { "15m": 15 * 60e3, "1h": 3600e3, "6h": 6 * 3600e3, "24h": DAY, "7d": 7 * DAY, "30d": 30 * DAY, "90d": 90 * DAY } as const
 export type Range = keyof typeof RANGES
 const AGGS: Agg[] = ["avg", "p95", "max"]
 const SYNC = "history"
@@ -26,11 +27,15 @@ function readQuery(q: HistoryQuery) {
   const range = (q.range && q.range in RANGES ? q.range : "6h") as Range
   const from = Number(q.from)
   const to = Number(q.to)
+  const zoom = from > 0 && to > from ? { from, to } : null
+  // Past two days the server sends hourly summaries, and an average of an hour hides a blip
+  // a p95 still shows, so long windows start on p95.
+  const long = (zoom ? zoom.to - zoom.from : RANGES[range]) > 2 * DAY
   return {
     range,
-    zoom: from > 0 && to > from ? { from, to } : null,
+    zoom,
     scale: (q.scale === "linear" ? "linear" : "log") as Scale,
-    agg: AGGS.includes(q.agg as Agg) ? (q.agg as Agg) : "avg",
+    agg: AGGS.includes(q.agg as Agg) ? (q.agg as Agg) : long ? "p95" : "avg",
     shown: q.hops ? q.hops.split(",").filter(Boolean) : null,
     focus: q.focus ?? null,
   }
@@ -61,7 +66,7 @@ export function HistoryView({ query = {} }: { query?: HistoryQuery }) {
   const [clock, setClock] = useState(() => Date.now())
   useEffect(() => {
     if (!live) return
-    const timer = setInterval(() => setClock(Date.now()), view.range === "15m" ? 5e3 : view.range === "1h" ? 10e3 : 60e3)
+    const timer = setInterval(() => setClock(Date.now()), view.range === "15m" ? 5e3 : view.range === "1h" ? 10e3 : RANGES[view.range] > 2 * DAY ? 300e3 : 60e3)
     return () => clearInterval(timer)
   }, [live, view.range])
   const to = view.zoom?.to ?? clock
@@ -74,13 +79,15 @@ export function HistoryView({ query = {} }: { query?: HistoryQuery }) {
   const [error, setError] = useState<string | null>(null)
   const inflight = useRef(0)
   const needSince = Math.floor(from / 60e3) * 60e3
+  // A pinned window asks for just itself, so zooming into last week gets every sample.
+  const needUntil = live ? 0 : Math.ceil(to / 60e3) * 60e3
   // A live view refetches on every clock tick; a pinned one only when its window moves.
   const tick = live ? clock : 0
   useEffect(() => {
     const id = ++inflight.current
     setLoading(true)
     api
-      .history({ since: new Date(needSince) })
+      .history({ since: new Date(needSince), until: needUntil ? new Date(needUntil) : undefined })
       .then((samples) => {
         if (id !== inflight.current) return
         setLoaded({ since: needSince, samples })
@@ -88,7 +95,7 @@ export function HistoryView({ query = {} }: { query?: HistoryQuery }) {
       })
       .catch((e: Error) => id === inflight.current && setError(e.message))
       .finally(() => id === inflight.current && setLoading(false))
-  }, [needSince, tick])
+  }, [needSince, needUntil, tick])
 
   const samples = loaded?.samples ?? null
   const inWindow = useMemo(() => (samples ?? []).filter((s) => {
