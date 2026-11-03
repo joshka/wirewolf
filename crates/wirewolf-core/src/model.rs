@@ -8,7 +8,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 /// The version of the API contract. Bump the minor for additive changes, the major for breaking.
-pub const API_VERSION: &str = "1.10";
+pub const API_VERSION: &str = "1.11";
 
 /// The outcome of a single check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -296,11 +296,15 @@ pub struct Sample {
     pub loss_pct: Option<f64>,
     #[serde(flatten)]
     pub spread: Spread,
+    /// Set when this is a summary of every sample from `at` for this many seconds, rather than
+    /// one measurement. Added in 1.11.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span_s: Option<u32>,
 }
 
 impl Sample {
     pub fn of(at: Timestamp, hop: impl Into<String>, status: Status, m: &HopMetrics) -> Self {
-        Self { at, hop: hop.into(), status, rtt_ms: m.rtt_ms, jitter_ms: m.jitter_ms, loss_pct: m.loss_pct, spread: m.spread }
+        Self { at, hop: hop.into(), status, rtt_ms: m.rtt_ms, jitter_ms: m.jitter_ms, loss_pct: m.loss_pct, spread: m.spread, span_s: None }
     }
 }
 
