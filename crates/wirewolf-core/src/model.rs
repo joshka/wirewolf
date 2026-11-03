@@ -8,7 +8,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 /// The version of the API contract. Bump the minor for additive changes, the major for breaking.
-pub const API_VERSION: &str = "1.9";
+pub const API_VERSION: &str = "1.10";
 
 /// The outcome of a single check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -106,6 +106,39 @@ pub struct HopMetrics {
     pub jitter_ms: Option<f64>,
     /// Packet or handshake loss, 0.0 to 100.0.
     pub loss_pct: Option<f64>,
+    #[serde(flatten)]
+    pub spread: Spread,
+}
+
+/// How a burst of pings spread out, beyond the median in `rtt_ms`. Absent where a hop sends one
+/// probe, and in history from before 1.10. The percentiles between the min and the p95 are only
+/// kept with `probe.spread = "graded"`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct Spread {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rtt_min_ms: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rtt_p10_ms: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rtt_p25_ms: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rtt_p75_ms: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rtt_p90_ms: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rtt_p95_ms: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rtt_max_ms: Option<f64>,
+    /// Probes sent in the burst.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sent: Option<u16>,
+}
+
+impl Spread {
+    /// Drops the percentiles only the graded smoke chart draws.
+    pub fn without_grades(self) -> Self {
+        Self { rtt_p10_ms: None, rtt_p25_ms: None, rtt_p75_ms: None, rtt_p90_ms: None, ..self }
+    }
 }
 
 /// A key/value fact shown in the detail drawer, for example `mtu = 1500`.
@@ -261,6 +294,14 @@ pub struct Sample {
     pub rtt_ms: Option<f64>,
     pub jitter_ms: Option<f64>,
     pub loss_pct: Option<f64>,
+    #[serde(flatten)]
+    pub spread: Spread,
+}
+
+impl Sample {
+    pub fn of(at: Timestamp, hop: impl Into<String>, status: Status, m: &HopMetrics) -> Self {
+        Self { at, hop: hop.into(), status, rtt_ms: m.rtt_ms, jitter_ms: m.jitter_ms, loss_pct: m.loss_pct, spread: m.spread }
+    }
 }
 
 /// A bufferbloat grade, from the latency increase under load.

@@ -32,8 +32,11 @@ fn csv(header: &[&str], rows: impl IntoIterator<Item = Vec<String>>) -> String {
 
 pub fn history_csv(samples: &[Sample]) -> String {
     csv(
-        &["at", "hop", "status", "rtt_ms", "jitter_ms", "loss_pct"],
-        samples.iter().map(|s| vec![s.at.to_string(), s.hop.clone(), word(&s.status), num(s.rtt_ms), num(s.jitter_ms), num(s.loss_pct)]),
+        &["at", "hop", "status", "rtt_ms", "jitter_ms", "loss_pct", "rtt_min_ms", "rtt_p95_ms", "rtt_max_ms", "sent"],
+        samples.iter().map(|s| {
+            let p = &s.spread;
+            vec![s.at.to_string(), s.hop.clone(), word(&s.status), num(s.rtt_ms), num(s.jitter_ms), num(s.loss_pct), num(p.rtt_min_ms), num(p.rtt_p95_ms), num(p.rtt_max_ms), num(p.sent.map(f64::from))]
+        }),
     )
 }
 

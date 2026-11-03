@@ -303,7 +303,7 @@ mod tests {
             target: Some("192.0.2.1".into()),
             status,
             summary: summary.into(),
-            metrics: HopMetrics { rtt_ms: Some(6.2), jitter_ms: None, loss_pct: loss },
+            metrics: HopMetrics { rtt_ms: Some(6.2), jitter_ms: None, loss_pct: loss, spread: Default::default() },
             evidence: vec![Evidence { key: "method".into(), value: method.into() }],
             checks: vec![],
             interfaces: vec![],

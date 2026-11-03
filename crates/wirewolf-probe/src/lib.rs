@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use jiff::{SignedDuration, Timestamp};
-use wirewolf_core::config::Config;
+use wirewolf_core::config::{Config, SpreadDetail};
 use wirewolf_core::diagnose::{diagnose_with, with_targets};
 use wirewolf_core::model::{API_VERSION, ActivityKind, Meta, Sample, Severity, Snapshot, Status};
 use wirewolf_core::{Command, Hub};
@@ -188,10 +188,14 @@ pub async fn run(hub: Hub, mut config: Arc<Config>) {
                 upstream_fault = hops.iter().find(|h| h.id == "gateway").is_some_and(|h| h.status == Status::Pass)
                     && hops.iter().any(|h| matches!(h.id.as_str(), "isp" | "internet") && matches!(h.status, Status::Fail | Status::Warn));
                 for hop in &hops {
-                    hub.push_sample(Sample { at, hop: hop.id.clone(), status: hop.status, rtt_ms: hop.metrics.rtt_ms, jitter_ms: hop.metrics.jitter_ms, loss_pct: hop.metrics.loss_pct });
+                    let mut sample = Sample::of(at, &hop.id, hop.status, &hop.metrics);
+                    if config.probe.spread == SpreadDetail::Band {
+                        sample.spread = sample.spread.without_grades();
+                    }
+                    hub.push_sample(sample);
                 }
                 for t in &targets {
-                    hub.push_sample(Sample { at, hop: t.id.clone(), status: t.status, rtt_ms: t.rtt_ms, jitter_ms: None, loss_pct: t.loss_pct });
+                    hub.push_sample(Sample { at, hop: t.id.clone(), status: t.status, rtt_ms: t.rtt_ms, jitter_ms: None, loss_pct: t.loss_pct, spread: Default::default() });
                 }
                 if tracing::enabled!(tracing::Level::DEBUG) {
                     let ms = |v: Option<f64>| v.map(|v| format!(" {v:.1}ms")).unwrap_or_default();

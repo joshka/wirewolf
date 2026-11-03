@@ -29,6 +29,10 @@ ipv6 = "auto"
 # Measure the path MTU toward the internet with don't-fragment pings. Needs ICMP; runs every
 # ten minutes.
 path_mtu = true
+# How much of each ping burst to keep for the latency charts: "band" (fastest, 95th percentile,
+# and slowest ping) or "graded", which adds four more percentiles for a Smokeping-style chart
+# and takes about a third more history storage.
+spread = "band"
 
 [internet]
 # The internet hop is a TCP handshake to each target, over IPv4 and IPv6. Anycast addresses are
