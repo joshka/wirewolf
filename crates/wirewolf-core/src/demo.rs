@@ -186,7 +186,7 @@ fn targets(kind: Kind) -> Vec<Target> {
 }
 
 fn target_sample(at: Timestamp, t: &Target) -> Sample {
-    Sample { at, hop: t.id.clone(), status: t.status, rtt_ms: t.rtt_ms, jitter_ms: None, loss_pct: t.loss_pct, spread: Spread::default() }
+    Sample { at, hop: t.id.clone(), status: t.status, rtt_ms: t.rtt_ms, jitter_ms: None, loss_pct: t.loss_pct, spread: Spread::default(), span_s: None }
 }
 
 fn sample(at: Timestamp, hop: &Hop) -> Sample {

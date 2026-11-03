@@ -473,6 +473,7 @@ fn sample_row(row: &rusqlite::Row) -> rusqlite::Result<Sample> {
             rtt_max_ms: row.get(12)?,
             sent: row.get(13)?,
         },
+        span_s: None,
     })
 }
 
@@ -615,7 +616,7 @@ mod tests {
         let store = Store::init(conn).unwrap();
         let spread = Spread { rtt_min_ms: Some(1.1), rtt_p95_ms: Some(64.0), rtt_max_ms: Some(180.0), sent: Some(20), ..Spread::default() };
         let at = Timestamp::from_millisecond(2000).unwrap();
-        store.insert_sample(&Sample { at, hop: "gateway".into(), status: Status::Pass, rtt_ms: Some(2.4), jitter_ms: None, loss_pct: Some(0.0), spread }).unwrap();
+        store.insert_sample(&Sample { at, hop: "gateway".into(), status: Status::Pass, rtt_ms: Some(2.4), jitter_ms: None, loss_pct: Some(0.0), spread, span_s: None }).unwrap();
         let history = store.load_at(Timestamp::UNIX_EPOCH, 10, at).unwrap();
         assert_eq!(history.samples[0].spread, Spread::default(), "old rows have no spread");
         assert_eq!(history.samples[1].spread, spread);
@@ -629,7 +630,7 @@ mod tests {
         let t0: Timestamp = "2026-10-23T10:00:00Z".parse().unwrap();
         for i in 0..3 {
             store
-                .insert_sample(&Sample { at: t0 + (i * 30).seconds(), hop: "gateway".into(), status: Status::Warn, rtt_ms: Some(2.5), jitter_ms: None, loss_pct: Some(10.0), spread: Spread::default() })
+                .insert_sample(&Sample { at: t0 + (i * 30).seconds(), hop: "gateway".into(), status: Status::Warn, rtt_ms: Some(2.5), jitter_ms: None, loss_pct: Some(10.0), spread: Spread::default(), span_s: None })
                 .unwrap();
         }
         store.upsert_incident(&incident("inc-1", t0, Some(t0 + 30.seconds()))).unwrap();
@@ -656,7 +657,7 @@ mod tests {
     fn a_short_restart_keeps_the_incident_open_and_a_long_one_closes_it() {
         let store = Store::in_memory().unwrap();
         let t0: Timestamp = "2026-10-23T10:00:00Z".parse().unwrap();
-        store.insert_sample(&Sample { at: t0 + 60.seconds(), hop: "gateway".into(), status: Status::Fail, rtt_ms: None, jitter_ms: None, loss_pct: None, spread: Spread::default() }).unwrap();
+        store.insert_sample(&Sample { at: t0 + 60.seconds(), hop: "gateway".into(), status: Status::Fail, rtt_ms: None, jitter_ms: None, loss_pct: None, spread: Spread::default(), span_s: None }).unwrap();
         store.upsert_incident(&incident("inc-1", t0, None)).unwrap();
         let h = store.load_at(t0 - 1.hour(), 10, t0 + 5.minutes()).unwrap();
         assert_eq!(h.resumed, Some(("inc-1".into(), t0 + 60.seconds())));
@@ -700,7 +701,7 @@ mod tests {
         let t0: Timestamp = "2026-10-01T00:00:00Z".parse().unwrap();
         // Ten days of one sample an hour, so the window matters.
         for h in 0..240 {
-            store.insert_sample(&Sample { at: t0 + (h as i64).hours(), hop: "gateway".into(), status: Status::Pass, rtt_ms: Some(1.0), jitter_ms: None, loss_pct: Some(0.0), spread: Spread::default() }).unwrap();
+            store.insert_sample(&Sample { at: t0 + (h as i64).hours(), hop: "gateway".into(), status: Status::Pass, rtt_ms: Some(1.0), jitter_ms: None, loss_pct: Some(0.0), spread: Spread::default(), span_s: None }).unwrap();
         }
         for i in 0..6 {
             store.upsert_speed(&run(&format!("sp-{i}"), t0 + (i * 24).hours(), SpeedState::Complete)).unwrap();
@@ -735,7 +736,7 @@ mod tests {
         store.upsert_incident(&incident("old-closed", t0, Some(t0 + 1.hour()))).unwrap();
         store.upsert_incident(&incident("old-open", t0 + 1.hour(), None)).unwrap();
         store.upsert_speed(&run("old", t0, SpeedState::Complete)).unwrap();
-        store.insert_sample(&Sample { at: t0 + (40 * 24).hours(), hop: "gateway".into(), status: Status::Pass, rtt_ms: Some(1.0), jitter_ms: None, loss_pct: None, spread: Spread::default() }).unwrap();
+        store.insert_sample(&Sample { at: t0 + (40 * 24).hours(), hop: "gateway".into(), status: Status::Pass, rtt_ms: Some(1.0), jitter_ms: None, loss_pct: None, spread: Spread::default(), span_s: None }).unwrap();
         let month = SignedDuration::from_hours(24 * 30);
         let keep = Retention { raw: month, hourly: month, daily: None, incident_detail: false };
         let pruned = store.prune(t0 + (40 * 24).hours(), &keep).unwrap();
@@ -754,7 +755,7 @@ mod tests {
         let t0: Timestamp = "2026-10-01T00:00:00Z".parse().unwrap();
         {
             let store = Store::open(&path).unwrap();
-            store.insert_sample(&Sample { at: t0, hop: "dns".into(), status: Status::Fail, rtt_ms: None, jitter_ms: None, loss_pct: Some(100.0), spread: Spread::default() }).unwrap();
+            store.insert_sample(&Sample { at: t0, hop: "dns".into(), status: Status::Fail, rtt_ms: None, jitter_ms: None, loss_pct: Some(100.0), spread: Spread::default(), span_s: None }).unwrap();
         }
         let store = Store::open(&path).unwrap();
         let h = store.load(t0 - 1.hour(), 10).unwrap();
@@ -764,7 +765,7 @@ mod tests {
     }
 
     fn sample(at: Timestamp, hop: &str, rtt_ms: Option<f64>, status: Status) -> Sample {
-        Sample { at, hop: hop.into(), status, rtt_ms, jitter_ms: None, loss_pct: Some(if rtt_ms.is_some() { 0.0 } else { 100.0 }), spread: Spread::default() }
+        Sample { at, hop: hop.into(), status, rtt_ms, jitter_ms: None, loss_pct: Some(if rtt_ms.is_some() { 0.0 } else { 100.0 }), spread: Spread::default(), span_s: None }
     }
 
     fn utc_store() -> Store {

@@ -26,7 +26,7 @@ publishes a live snapshot every 2s.
 | GET | `/api/v1/config` | `ConfigView`: the effective config and where each value came from (1.1). `404` if the server didn't publish one |
 | PUT | `/api/v1/config` | Body: a whole `ConfigView.config`. Saves it to the config file and applies it from the next probe cycle (1.2). `200` with the new `ConfigView`, `422` `{ errors: [FieldError] }`, `403` with `--read-only-settings` (or when the auth layer refuses the write), `404` in demo mode |
 | GET | `/api/v1/now` | `Snapshot`, or `204` before the first measurement |
-| GET | `/api/v1/history?hop=&since=&until=` | `[Sample]` in time order. All params are optional. `hop` is a hop id, `since`/`until` are RFC 3339 |
+| GET | `/api/v1/history?hop=&since=&until=` | `[Sample]` in time order. All params are optional. `hop` is a hop id, `since`/`until` are RFC 3339. Without `since`, the last two days. Older history is read from storage, and a window longer than two days comes back as hourly summaries (1.11, see below) |
 | GET | `/api/v1/speed` | `[SpeedRun]`, newest first |
 | POST | `/api/v1/speed/run` | `202` when started, `409` if one is already running. Progress arrives as `speed` events. An optional JSON body `{"backend": "cloudflare" \| "ookla"}` picks the backend for this run only (1.8) (`422` for any other value); without it the configured backend runs |
 | GET | `/api/v1/incidents` | `[Incident]`, newest first |
@@ -129,7 +129,8 @@ Interface { name, via?, default_route, link, wireless, speed_mbps?, duplex: full
             addresses: [cidr], rx_errors?, tx_errors?, rx_dropped?, tx_dropped?,
             carrier_changes? }                                                    (1.6)
 status    = pass | warn | fail | skip | not_applicable | pending
-Sample    { at, hop, status, rtt_ms?, jitter_ms?, loss_pct?, ...Spread }
+Sample    { at, hop, status, rtt_ms?, jitter_ms?, loss_pct?, ...Spread, span_s? }
+                                                                 (span_s: 1.11)
 Spread    { rtt_min_ms?, rtt_p10_ms?, rtt_p25_ms?, rtt_p75_ms?, rtt_p90_ms?, rtt_p95_ms?,
             rtt_max_ms?, sent? }                                                  (1.10)
 SpeedRun  { id, started, state: running|complete|failed, backend, server?, down_mbps?,
@@ -150,6 +151,23 @@ with 5 probes the p95 is the slowest. `sent` counts every probe, answered or not
 sit flat beside `rtt_ms` and are left out when unknown: on DNS, web, and user targets, and
 in history from before 1.10. `rtt_p10_ms` to `rtt_p90_ms` are only sent and stored with
 `probe.spread = "graded"`; the default, `band`, keeps the min, p95, and max.
+
+`/history` (1.11) answers from memory for the last two days and from the history database
+for anything older, as far back as `storage.retention` (62 days by default) and, around
+incidents, `storage.hourly_retention`. When the window from `since` to `until` (or now) is
+longer than two days, every closed hour comes back as one summary per hop instead of its
+samples, with `at` the start of the hour and `span_s: 3600`; samples from the hour still
+open follow as usual. Summaries reach back `storage.hourly_retention` (two years by default).
+In a summary:
+
+- `rtt_ms` is the mean of the hour's burst medians, and `jitter_ms` the mean jitter.
+- `rtt_min_ms` and `rtt_max_ms` are the fastest and slowest probe in the hour, or the
+  fastest and slowest median where the samples predate 1.10.
+- `rtt_p95_ms` is the 95th percentile of the hour's burst medians, the same as a client
+  bucketing the samples itself. `rtt_p10_ms` to `rtt_p90_ms` are left out.
+- `loss_pct` is the mean loss weighted by `sent`, or the plain mean without it, and `sent`
+  the probes sent in the hour.
+- `status` is the worst status of the hour.
 
 User targets (`[[targets]]` in `wirewolf.toml`) arrive in `Snapshot.targets`, in config
 order. Each one has history under its id: `/history?hop=target:nas`, and `sample` events

@@ -195,7 +195,7 @@ pub async fn run(hub: Hub, mut config: Arc<Config>) {
                     hub.push_sample(sample);
                 }
                 for t in &targets {
-                    hub.push_sample(Sample { at, hop: t.id.clone(), status: t.status, rtt_ms: t.rtt_ms, jitter_ms: None, loss_pct: t.loss_pct, spread: Default::default() });
+                    hub.push_sample(Sample { at, hop: t.id.clone(), status: t.status, rtt_ms: t.rtt_ms, jitter_ms: None, loss_pct: t.loss_pct, spread: Default::default(), span_s: None });
                 }
                 if tracing::enabled!(tracing::Level::DEBUG) {
                     let ms = |v: Option<f64>| v.map(|v| format!(" {v:.1}ms")).unwrap_or_default();

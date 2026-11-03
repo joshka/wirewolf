@@ -164,6 +164,8 @@ export interface Sample extends Metrics {
   at: string
   hop: string
   status: Status
+  /** Set on an hourly summary of every sample from `at` for this many seconds (1.11). */
+  span_s?: number
 }
 
 export interface SpeedRun {
