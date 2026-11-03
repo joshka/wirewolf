@@ -41,7 +41,7 @@ publishes a live snapshot every 2s.
 | POST | `/api/v1/demo/scenario` | Body `{"id":"dns_down"}`. Returns `202`, `422` for an unknown id, or `404` in live mode |
 | POST | `/api/v1/notify/test` | Sends a test notification with the saved `[notify]` settings (1.7). `202`; the outcome is recorded as a `config` activity. `404` in demo mode |
 | GET | `/api/v1/metrics` | `text/plain`: the current state in the Prometheus text format (1.7). See below |
-| GET | `/api/v1/export/history.csv?hop=&since=&until=` | `text/csv` download of samples, same filters as `/history` (1.7). Columns: `at, hop, status, rtt_ms, jitter_ms, loss_pct`, then `rtt_min_ms, rtt_p95_ms, rtt_max_ms, sent` (1.10) |
+| GET | `/api/v1/export/history.csv?hop=&since=&until=` | `text/csv` download of samples, same filters as `/history` (1.7), always every sample, read from the history database when older than memory (1.11). Columns: `at, hop, status, rtt_ms, jitter_ms, loss_pct`, then `rtt_min_ms, rtt_p95_ms, rtt_max_ms, sent` (1.10) |
 | GET | `/api/v1/export/incidents.csv` | `text/csv` download of incidents, newest first (1.7). Columns: `id, started, ended, duration_s, severity, blame, headline` |
 | GET | `/api/v1/export/speed.csv` | `text/csv` download of speed runs, newest first (1.7). Columns: `id, started, state, backend, server, down_mbps, up_mbps, idle_latency_ms, loaded_latency_ms, bloat, bytes_used, error` |
 | GET | `/api/v1/session` | `Session`: who is signed in and what they may do (1.3). Always readable |

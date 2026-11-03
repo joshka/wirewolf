@@ -13,12 +13,13 @@ use std::time::Duration;
 
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp, ToSpan};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use tokio::sync::broadcast::error::RecvError;
 use wirewolf_core::Hub;
 use wirewolf_core::config::Storage;
 use wirewolf_core::model::{Activity, Event, Incident, Sample, Spread, SpeedRun, SpeedState, Status};
 
+#[derive(Debug)]
 pub struct Store {
     conn: Connection,
     /// Where days start, for daily summaries.
@@ -67,6 +68,10 @@ impl Tier {
     }
 }
 
+/// Names the `rollups` table's columns. A database with another layout drops the table, and
+/// the summaries are written again from the samples.
+const ROLLUPS_LAYOUT: &str = "2";
+
 /// Bins in [`Rollup::hist`].
 pub const HIST_BINS: usize = 16;
 
@@ -84,13 +89,20 @@ pub struct Rollup {
     pub samples: u32,
     /// Samples with a round trip, that is, the hop answered.
     pub answered: u32,
+    /// The mean, median, and 95th percentile of the samples' round trips, which are each a
+    /// burst's median.
     pub rtt_avg: Option<f64>,
-    pub rtt_min: Option<f64>,
     pub rtt_p50: Option<f64>,
     pub rtt_p95: Option<f64>,
+    /// The fastest and slowest single probe, from each burst's spread, or the fastest and
+    /// slowest median for samples from before the spread was kept.
+    pub rtt_min: Option<f64>,
     pub rtt_max: Option<f64>,
-    /// Mean loss across the samples.
+    pub jitter_avg: Option<f64>,
+    /// Mean loss, weighted by probes sent when every sample says how many.
     pub loss_pct: Option<f64>,
+    /// Probes sent, when any sample says.
+    pub sent: Option<u32>,
     /// The worst status of any sample.
     pub worst: Status,
     /// Round trips counted into [`hist_bin`] bins, so a percentile nobody thought of yet can still
@@ -103,24 +115,57 @@ impl Rollup {
         let mut rtts: Vec<f64> = samples.iter().filter_map(|s| s.rtt_ms).collect();
         rtts.sort_by(f64::total_cmp);
         let rank = |p: f64| rtts.get(((p * rtts.len() as f64).ceil() as usize).saturating_sub(1)).copied();
-        let losses: Vec<f64> = samples.iter().filter_map(|s| s.loss_pct).collect();
+        let mean = |v: &[f64]| (!v.is_empty()).then(|| v.iter().sum::<f64>() / v.len() as f64);
         let mut hist = [0; HIST_BINS];
         for r in &rtts {
             hist[hist_bin(*r)] += 1;
         }
+        let answered = samples.iter().filter(|s| s.rtt_ms.is_some());
+        let rtt_min = answered.clone().filter_map(|s| s.spread.rtt_min_ms.or(s.rtt_ms)).min_by(f64::total_cmp);
+        let rtt_max = answered.filter_map(|s| s.spread.rtt_max_ms.or(s.rtt_ms)).max_by(f64::total_cmp);
+        let lossy: Vec<&Sample> = samples.iter().filter(|s| s.loss_pct.is_some()).collect();
+        let sent: u32 = lossy.iter().filter_map(|s| s.spread.sent).map(u32::from).sum();
+        let loss_pct = if sent > 0 && lossy.iter().all(|s| s.spread.sent.is_some()) {
+            Some(lossy.iter().map(|s| s.loss_pct.unwrap_or(0.0) * f64::from(s.spread.sent.unwrap_or(0))).sum::<f64>() / f64::from(sent))
+        } else {
+            mean(&lossy.iter().filter_map(|s| s.loss_pct).collect::<Vec<_>>())
+        };
+        let jitter: Vec<f64> = samples.iter().filter_map(|s| s.jitter_ms).collect();
         Self {
             start,
             hop,
             samples: samples.len() as u32,
             answered: rtts.len() as u32,
-            rtt_avg: (!rtts.is_empty()).then(|| rtts.iter().sum::<f64>() / rtts.len() as f64),
-            rtt_min: rtts.first().copied(),
+            rtt_avg: mean(&rtts),
             rtt_p50: rank(0.5),
             rtt_p95: rank(0.95),
-            rtt_max: rtts.last().copied(),
-            loss_pct: (!losses.is_empty()).then(|| losses.iter().sum::<f64>() / losses.len() as f64),
+            rtt_min,
+            rtt_max,
+            jitter_avg: mean(&jitter),
+            loss_pct,
+            sent: samples.iter().filter_map(|s| s.spread.sent).map(u32::from).reduce(|a, b| a + b),
             worst: samples.iter().map(|s| s.status).max_by_key(|s| severity(*s)).unwrap_or(Status::Pending),
             hist,
+        }
+    }
+
+    /// This summary as a [`Sample`] covering `span`, as `/history` serves it.
+    pub fn to_sample(&self, span: SignedDuration) -> Sample {
+        Sample {
+            at: self.start,
+            hop: self.hop.clone(),
+            status: self.worst,
+            rtt_ms: self.rtt_avg,
+            jitter_ms: self.jitter_avg,
+            loss_pct: self.loss_pct,
+            spread: Spread {
+                rtt_min_ms: self.rtt_min,
+                rtt_p95_ms: self.rtt_p95,
+                rtt_max_ms: self.rtt_max,
+                sent: self.sent.map(|n| n.min(u32::from(u16::MAX)) as u16),
+                ..Spread::default()
+            },
+            span_s: Some(span.as_secs() as u32),
         }
     }
 }
@@ -200,25 +245,36 @@ impl Store {
              CREATE TABLE IF NOT EXISTS settings (
                  key TEXT PRIMARY KEY,
                  value TEXT NOT NULL
-             );
-             CREATE TABLE IF NOT EXISTS rollups (
+             );",
+        )?;
+        add_spread_columns(&conn)?;
+        // Summaries are rebuilt from the samples rather than migrated. Older summaries than the
+        // samples kept are lost, which only matters once a layout outlives `storage.retention`.
+        let layout: Option<String> = conn.query_row("SELECT value FROM settings WHERE key = 'rollups'", [], |r| r.get(0)).optional()?;
+        if layout.as_deref() != Some(ROLLUPS_LAYOUT) {
+            conn.execute_batch("DROP TABLE IF EXISTS rollups")?;
+            conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('rollups', ?1)", [ROLLUPS_LAYOUT])?;
+        }
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS rollups (
                  tier TEXT NOT NULL,
                  start_ms INTEGER NOT NULL,
                  hop TEXT NOT NULL,
                  samples INTEGER NOT NULL,
                  answered INTEGER NOT NULL,
                  rtt_avg REAL,
-                 rtt_min REAL,
                  rtt_p50 REAL,
                  rtt_p95 REAL,
+                 rtt_min REAL,
                  rtt_max REAL,
+                 jitter_avg REAL,
                  loss_pct REAL,
+                 sent INTEGER,
                  worst TEXT NOT NULL,
                  hist BLOB NOT NULL,
                  PRIMARY KEY (tier, start_ms, hop)
              ) WITHOUT ROWID;",
         )?;
-        add_spread_columns(&conn)?;
         Ok(Self { conn, tz: TimeZone::system() })
     }
 
@@ -324,9 +380,9 @@ impl Store {
             let r = Rollup::of(start, hop[0].hop.clone(), hop);
             let hist: Vec<u8> = r.hist.iter().flat_map(|c| c.to_le_bytes()).collect();
             self.conn.execute(
-                "INSERT OR REPLACE INTO rollups (tier, start_ms, hop, samples, answered, rtt_avg, rtt_min, rtt_p50, rtt_p95, rtt_max, loss_pct, worst, hist)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
-                params![tier.key(), start.as_millisecond(), r.hop, r.samples, r.answered, r.rtt_avg, r.rtt_min, r.rtt_p50, r.rtt_p95, r.rtt_max, r.loss_pct, status_str(r.worst), hist],
+                "INSERT OR REPLACE INTO rollups (tier, start_ms, hop, samples, answered, rtt_avg, rtt_p50, rtt_p95, rtt_min, rtt_max, jitter_avg, loss_pct, sent, worst, hist)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+                params![tier.key(), start.as_millisecond(), r.hop, r.samples, r.answered, r.rtt_avg, r.rtt_p50, r.rtt_p95, r.rtt_min, r.rtt_max, r.jitter_avg, r.loss_pct, r.sent, status_str(r.worst), hist],
             )?;
             n += 1;
         }
@@ -336,11 +392,11 @@ impl Store {
     /// Summaries in `tier` that start in `since..until`, optionally for one hop, in time order.
     pub fn rollups(&self, tier: Tier, hop: Option<&str>, since: Timestamp, until: Timestamp) -> anyhow::Result<Vec<Rollup>> {
         let mut stmt = self.conn.prepare_cached(
-            "SELECT start_ms, hop, samples, answered, rtt_avg, rtt_min, rtt_p50, rtt_p95, rtt_max, loss_pct, worst, hist FROM rollups
+            "SELECT start_ms, hop, samples, answered, rtt_avg, rtt_p50, rtt_p95, rtt_min, rtt_max, jitter_avg, loss_pct, sent, worst, hist FROM rollups
              WHERE tier = ?1 AND start_ms >= ?2 AND start_ms < ?3 AND (?4 IS NULL OR hop = ?4) ORDER BY start_ms, hop",
         )?;
         let rows = stmt.query_map(params![tier.key(), since.as_millisecond(), until.as_millisecond(), hop], |row| {
-            let blob: Vec<u8> = row.get(11)?;
+            let blob: Vec<u8> = row.get(13)?;
             let mut hist = [0; HIST_BINS];
             for (bin, bytes) in hist.iter_mut().zip(blob.as_chunks::<4>().0) {
                 *bin = u32::from_le_bytes(*bytes);
@@ -351,12 +407,14 @@ impl Store {
                 samples: row.get(2)?,
                 answered: row.get(3)?,
                 rtt_avg: row.get(4)?,
-                rtt_min: row.get(5)?,
-                rtt_p50: row.get(6)?,
-                rtt_p95: row.get(7)?,
+                rtt_p50: row.get(5)?,
+                rtt_p95: row.get(6)?,
+                rtt_min: row.get(7)?,
                 rtt_max: row.get(8)?,
-                loss_pct: row.get(9)?,
-                worst: parse_status(&row.get::<_, String>(10)?),
+                jitter_avg: row.get(9)?,
+                loss_pct: row.get(10)?,
+                sent: row.get(11)?,
+                worst: parse_status(&row.get::<_, String>(12)?),
                 hist,
             })
         })?;
@@ -450,6 +508,31 @@ impl Store {
         let first: Option<i64> = self.conn.query_row("SELECT min(m) FROM (SELECT min(at_ms) AS m FROM samples UNION ALL SELECT min(start_ms) FROM rollups)", [], |r| r.get(0))?;
         let first_sample = first.and_then(|ms| Timestamp::from_millisecond(ms).ok());
         Ok(History { first_sample, samples, speed, incidents, activity, resumed, interrupted })
+    }
+}
+
+/// Reads history for the API on its own connection, beside the one [`follow`] writes with.
+#[derive(Debug)]
+pub struct Reader(std::sync::Mutex<Store>);
+
+impl Reader {
+    pub fn open(path: &Path) -> anyhow::Result<Self> {
+        Ok(Self(std::sync::Mutex::new(Store::open(path)?)))
+    }
+
+    fn store(&self) -> std::sync::MutexGuard<'_, Store> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+impl wirewolf_core::hub::Archive for Reader {
+    fn samples(&self, hop: Option<&str>, since: Timestamp, until: Timestamp) -> Result<Vec<Sample>, String> {
+        self.store().samples(hop, since, until).map_err(|e| format!("reading history: {e}"))
+    }
+
+    fn hourly(&self, hop: Option<&str>, since: Timestamp, until: Timestamp) -> Result<Vec<Sample>, String> {
+        let rollups = self.store().rollups(Tier::Hour, hop, since, until).map_err(|e| format!("reading history: {e}"))?;
+        Ok(rollups.iter().map(|r| r.to_sample(SignedDuration::from_hours(1))).collect())
     }
 }
 
@@ -865,5 +948,47 @@ mod tests {
         let r = Retention::from_config(&Storage { retention: d(62), hourly_retention: d(7), daily_retention: d(30), ..Storage::default() }).unwrap();
         assert_eq!((r.hourly, r.daily), (SignedDuration::from_hours(62 * 24), Some(SignedDuration::from_hours(62 * 24))));
         assert_eq!(Retention::from_config(&Storage::default()).unwrap().daily, None);
+    }
+
+    #[test]
+    fn summaries_use_each_bursts_spread_and_weight_loss_by_probes_sent() {
+        let t0: Timestamp = "2026-10-01T00:00:00Z".parse().unwrap();
+        let burst = |rtt: f64, min: f64, max: f64, sent: u16, loss: f64| Sample {
+            loss_pct: Some(loss),
+            jitter_ms: Some(1.0),
+            spread: Spread { rtt_min_ms: Some(min), rtt_max_ms: Some(max), sent: Some(sent), ..Spread::default() },
+            ..sample(t0, "isp", Some(rtt), Status::Pass)
+        };
+        // One of five probes lost in a short burst, nothing lost in a long one.
+        let r = Rollup::of(t0, "isp".into(), &[burst(10.0, 8.0, 40.0, 5, 20.0), burst(12.0, 9.0, 15.0, 20, 0.0)]);
+        assert_eq!((r.rtt_avg, r.rtt_min, r.rtt_max, r.sent), (Some(11.0), Some(8.0), Some(40.0), Some(25)));
+        assert_eq!(r.loss_pct, Some(4.0), "1 lost of 25 sent, not the mean of 20% and 0%");
+        // Older samples without a spread fall back to the medians and a plain mean.
+        let old = Rollup::of(t0, "isp".into(), &[sample(t0, "isp", Some(10.0), Status::Pass), sample(t0, "isp", None, Status::Fail)]);
+        assert_eq!((old.rtt_min, old.rtt_max, old.loss_pct, old.sent), (Some(10.0), Some(10.0), Some(50.0), None));
+
+        let s = r.to_sample(SignedDuration::from_hours(1));
+        assert_eq!((s.at, s.rtt_ms, s.spread.rtt_max_ms, s.spread.rtt_p95_ms, s.span_s), (t0, Some(11.0), Some(40.0), Some(12.0), Some(3600)));
+    }
+
+    #[test]
+    fn summaries_in_an_old_layout_are_written_again() {
+        let dir = std::env::temp_dir().join(format!("wirewolf-rollups-test-{}", std::process::id()));
+        let path = dir.join("wirewolf.db");
+        let t0: Timestamp = "2026-10-01T00:00:00Z".parse().unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch("CREATE TABLE rollups (tier TEXT, start_ms INTEGER, hop TEXT, PRIMARY KEY (tier, start_ms, hop)) WITHOUT ROWID; INSERT INTO rollups VALUES ('hour', 0, 'gateway');").unwrap();
+        }
+        let store = Store::open(&path).unwrap();
+        store.insert_sample(&sample(t0, "gateway", Some(1.0), Status::Pass)).unwrap();
+        assert_eq!(store.roll_up(t0 + 2.hours()).unwrap(), 1);
+        drop(store);
+        // Opening it again keeps them.
+        let store = Store::open(&path).unwrap();
+        assert_eq!(store.rollups(Tier::Hour, None, t0, t0 + 1.hours()).unwrap().len(), 1);
+        drop(store);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -120,7 +120,13 @@ fn csv_download(what: &str, body: String) -> Response {
 
 /// Samples, with the same `hop`/`since`/`until` filters as `/history`.
 async fn export_history(State(hub): State<Hub>, Query(q): Query<HistoryQuery>) -> Response {
-    csv_download("history", export::history_csv(&hub.samples(q.hop.as_deref(), q.since, q.until)))
+    match tokio::task::spawn_blocking(move || hub.every_sample(q.hop.as_deref(), q.since, q.until)).await.expect("reading history doesn't panic") {
+        Ok(samples) => csv_download("history", export::history_csv(&samples)),
+        Err(e) => {
+            tracing::warn!("{e}");
+            (StatusCode::INTERNAL_SERVER_ERROR, e).into_response()
+        }
+    }
 }
 
 async fn export_incidents(State(hub): State<Hub>) -> Response {
@@ -236,8 +242,15 @@ struct HistoryQuery {
     until: Option<Timestamp>,
 }
 
-async fn history(State(hub): State<Hub>, Query(q): Query<HistoryQuery>) -> impl IntoResponse {
-    Json(hub.samples(q.hop.as_deref(), q.since, q.until))
+async fn history(State(hub): State<Hub>, Query(q): Query<HistoryQuery>) -> Response {
+    let read = tokio::task::spawn_blocking(move || hub.history(q.hop.as_deref(), q.since, q.until));
+    match read.await.expect("reading history doesn't panic") {
+        Ok(samples) => Json(samples).into_response(),
+        Err(e) => {
+            tracing::warn!("{e}");
+            (StatusCode::INTERNAL_SERVER_ERROR, e).into_response()
+        }
+    }
 }
 
 async fn speed(State(hub): State<Hub>) -> impl IntoResponse {

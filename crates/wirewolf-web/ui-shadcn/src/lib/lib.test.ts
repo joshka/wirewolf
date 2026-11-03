@@ -93,6 +93,17 @@ describe("bucket", () => {
     const mixed = [...Array.from({ length: 30 }, (_, i) => at(i * 60e3)), ...Array.from({ length: 60 }, (_, i) => at(30 * 60e3 + i * 2e3))]
     expect(bucketStep(mixed, from, from + 32 * 60e3, 300)).toBe(2 * 60e3)
   })
+  it("reads hourly summaries by the figure each one already worked out", () => {
+    const hour = (h: number, rtt: number, p95: number, max: number) => ({ ...sample(h * 60, "gw", rtt), rtt_p95_ms: p95, rtt_max_ms: max, span_s: 3600 })
+    const week = Date.parse(at(0)) + 7 * 24 * 3600e3
+    const s = [hour(0, 10, 20, 90), hour(1, 12, 14, 30)]
+    expect(bucketStep(s, from, week, 300)).toBe(3600e3)
+    const two = { step: 2 * 3600e3 }
+    expect(bucket(s, from, week, { ...two, agg: "avg" }).data[0].gw_rtt).toBe(11)
+    expect(bucket(s, from, week, { ...two, agg: "p95" }).data[0].gw_rtt).toBe(20)
+    expect(bucket(s, from, week, { ...two, agg: "max" }).data[0].gw_rtt).toBe(90)
+    expect(stats(s, "gw")).toMatchObject({ avg: 11, p95: 20, max: 90 })
+  })
   it("computes stats per hop", () => {
     const s = [1, 2, 3, 4, 100].map((v, i) => sample(i, "gw", v, i === 4 ? 50 : 0))
     expect(stats(s, "gw")).toEqual({ last: 100, avg: 22, p95: 100, max: 100, loss: 10, samples: 5 })

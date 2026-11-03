@@ -8,7 +8,7 @@ export type Agg = "avg" | "p95" | "max"
 const SEC = 1e3
 const MIN = 60 * SEC
 /** Bucket sizes a reader can name: "avg · 2 min". */
-const STEPS = [5 * SEC, 10 * SEC, 30 * SEC, MIN, 2 * MIN, 5 * MIN, 10 * MIN, 15 * MIN, 30 * MIN, 60 * MIN, 2 * 60 * MIN, 6 * 60 * MIN]
+const STEPS = [5 * SEC, 10 * SEC, 30 * SEC, MIN, 2 * MIN, 5 * MIN, 10 * MIN, 15 * MIN, 30 * MIN, 60 * MIN, 2 * 60 * MIN, 3 * 60 * MIN, 6 * 60 * MIN, 12 * 60 * MIN, 24 * 60 * MIN]
 
 const percentile = (sorted: number[], p: number) => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))]
 
@@ -31,9 +31,16 @@ function sampleInterval(samples: Sample[]): number {
   return percentile(deltas, 0.9)
 }
 
-/** The bucket size for a window: a named step no smaller than the sampling or `span / points`. */
+/** The longest span any hourly (or longer) summary in `samples` covers, in ms. */
+const summarySpan = (samples: Sample[]) => samples.reduce((m, s) => Math.max(m, (s.span_s ?? 0) * SEC), 0)
+
+/**
+ * The bucket size for a window: a named step no smaller than the sampling or `span / points`.
+ * Summaries are already one per span, so a bucket only needs to be as wide as that.
+ */
 export function bucketStep(samples: Sample[], from: number, to: number, points = 300): number {
-  const want = Math.max((to - from) / points, 1.5 * sampleInterval(samples))
+  const span = summarySpan(samples)
+  const want = Math.max((to - from) / points, span || 1.5 * sampleInterval(samples))
   return STEPS.find((s) => s >= want) ?? STEPS[STEPS.length - 1]
 }
 
@@ -82,7 +89,8 @@ export function bucket(samples: Sample[], from: number, to: number, { points = 3
     const k = start + Math.floor((t - start) / step) * step
     let slot = slots.get(k)
     if (!slot) slots.set(k, (slot = { rtt: {}, loss: {}, spread: {} }))
-    if (s.rtt_ms != null) (slot.rtt[s.hop] ??= []).push(s.rtt_ms)
+    const rtt = rttFor(s, agg)
+    if (rtt != null) (slot.rtt[s.hop] ??= []).push(rtt)
     for (const [name, field] of SPREAD) {
       const v = s[field]
       if (v == null) continue
@@ -118,6 +126,17 @@ export function bucket(samples: Sample[], from: number, to: number, { points = 3
   return { data, step }
 }
 
+/**
+ * The round trip a sample adds to a bucket. A summary (`span_s`) brings the figure it already
+ * worked out from every sample in its hour: its p95 for p95, its slowest probe for max.
+ */
+function rttFor(s: Sample, agg: Agg): number | null {
+  if (!s.span_s) return s.rtt_ms
+  if (agg === "p95") return s.rtt_p95_ms ?? s.rtt_ms
+  if (agg === "max") return s.rtt_max_ms ?? s.rtt_ms
+  return s.rtt_ms
+}
+
 /** Fills runs of nulls shorter than GAP_BUCKETS from the values either side; longer runs stay null. */
 function fillShortGaps(data: Point[], key: string, mix: (a: number, b: number, f: number) => number) {
   let prev = -1
@@ -145,13 +164,14 @@ export interface SeriesStats {
 export function stats(samples: Sample[], hop: string): SeriesStats {
   const mine = samples.filter((s) => s.hop === hop)
   const rtt = mine.map((s) => s.rtt_ms).filter((v): v is number => v != null)
-  const sorted = rtt.slice().sort((a, b) => a - b)
+  const sorted = mine.map((s) => rttFor(s, "p95")).filter((v): v is number => v != null).sort((a, b) => a - b)
+  const worst = mine.map((s) => rttFor(s, "max")).filter((v): v is number => v != null)
   const losses = mine.map((s) => s.loss_pct).filter((v): v is number => v != null)
   return {
     last: rtt.length ? rtt[rtt.length - 1] : null,
     avg: rtt.length ? rtt.reduce((a, b) => a + b, 0) / rtt.length : null,
     p95: rtt.length ? percentile(sorted, 0.95) : null,
-    max: rtt.length ? sorted[sorted.length - 1] : null,
+    max: worst.length ? Math.max(...worst) : null,
     loss: losses.length ? losses.reduce((a, b) => a + b, 0) / losses.length : null,
     samples: mine.length,
   }

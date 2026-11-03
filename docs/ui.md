@@ -18,7 +18,7 @@ when?** It works on a LAN whose internet is down, so nothing loads from a CDN.
 | `/incidents` | **Incidents**: open incidents first, then newest |
 | `/incidents/<id>` | **Incident**: the evidence snapshot rendered like Now, every hop charted from 15 minutes before to 15 minutes after, plus a copyable ISP report |
 | `/incidents/<id>/path/<hop>` | **Hop, as it was** during that incident |
-| `/history` | **History**: the investigation tool. RTT, loss, speed and an events lane on one time axis with a shared crosshair; range presets, drag to zoom, avg/p95/max, log or linear, and a stats table (last, avg, p95, worst, loss) that doubles as the legend. The view lives in the URL (`?range=6h&hops=gateway,isp&focus=isp&scale=log&agg=avg&from=&to=`) |
+| `/history` | **History**: the investigation tool. RTT, loss, speed and an events lane on one time axis with a shared crosshair; range presets from 15m to 90d (past two days the charts read hourly summaries and start on p95, so a short blip isn't averaged away; zooming into a window of two days or less shows every sample again), drag to zoom, avg/p95/max, log or linear, and a stats table (last, avg, p95, worst, loss) that doubles as the legend. The view lives in the URL (`?range=6h&hops=gateway,isp&focus=isp&scale=log&agg=avg&from=&to=`) |
 | `/speed` | **Speed**: latest result, run now, and history |
 | `/logs`, `/logs/server` | **Logs**: the activity timeline, and the server's recent log lines with level, search, and the live log filter (writers only) |
 | `/settings` | **Settings**: the effective config and where each value came from, editable when the server allows writes |
