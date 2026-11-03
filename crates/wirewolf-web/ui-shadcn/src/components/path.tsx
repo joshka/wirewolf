@@ -5,6 +5,7 @@ import { href, onLinkClick } from "@/lib/router"
 import { cn } from "@/lib/utils"
 import type { Hop, HopKind, Severity, Status } from "@/lib/api"
 import { ms, pct, statusLabel } from "@/lib/format"
+import { familySplit } from "@/lib/patterns"
 import { CauseBadge, StatusIcon, statusText } from "./status"
 
 export const hopIcon: Record<HopKind, LucideIcon> = {
@@ -24,6 +25,9 @@ export function keyMetric(hop: Hop): string {
   // DNS and web count failed lookups and requests, not lost packets, so "100% loss" would
   // misdescribe them. Their summaries say what failed ("system resolver timing out").
   if ((hop.kind === "dns" || hop.kind === "web") && hop.status !== "pass") return hop.summary
+  // One family failing reads as 50% loss, but nothing is lost: one works and one doesn't.
+  const split = familySplit(hop)
+  if (split) return split
   if ((m.loss_pct ?? 0) > 0) return m.rtt_ms == null ? `${pct(m.loss_pct)} loss` : `${ms(m.rtt_ms)} · ${pct(m.loss_pct)} loss`
   return ms(m.rtt_ms)
 }

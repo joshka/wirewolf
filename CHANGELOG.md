@@ -8,12 +8,25 @@ All notable changes to wirewolf are recorded here. The format is based on
 
 ### Fixed
 
+- An IPv6 or IPv4 break no longer reads as "slow or lossy" with "50% loss": the verdict and
+  path show which family works and which doesn't.
+- A DNS failure no longer says there's no need to call your provider when the failing
+  resolver is the router, which usually forwards to the provider.
 - Server logs no longer carry colour codes when stderr isn't a terminal (a file, a pipe, or
   the systemd journal), or when `NO_COLOR` is set.
 - On a phone, each line of the verdict's status line started with a stray dot.
 
 ### Added
 
+- Verdicts and incidents name the kind of problem (API 1.12 `pattern`). When IPv6 breaks
+  while IPv4 works, or only DNS fails, the dashboard shows what still works in a small grid,
+  and says what wirewolf can't see (for example whether a failing router resolver is the
+  router's fault or the provider's).
+- The incident list can group by pattern, so a problem that keeps coming back shows as one
+  row with a count and total time.
+- The connection report opens with "What kept going wrong", and counts partial outages
+  (such as IPv6 broken) apart from full ones instead of leaving their time out.
+- An `ipv6_broken` demo scenario.
 - A Mac app (`crates/wirewolf-app`, built with `cargo tauri build`): the server and dashboard
   in a native window, with a menu bar and shortcuts (⌘1–⌘5 for the pages, ⌘T runs a speed test,
   ⇧⌘C copies the brief), a status item that turns amber or red with the verdict, a Dock badge

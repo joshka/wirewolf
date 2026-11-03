@@ -14,6 +14,8 @@ import { duration, mbps } from "@/lib/format"
 import { useLive } from "@/lib/live"
 import { methodology, periodReport, periodReportText } from "@/lib/report"
 import { href, onLinkClick } from "@/lib/router"
+import { PatternChip } from "@/components/pattern"
+import { patternInfo, type PatternGroup } from "@/lib/patterns"
 
 const PERIODS = { "7": "7 days", "30": "30 days" } as const
 type Period = keyof typeof PERIODS
@@ -70,8 +72,18 @@ export function ReportView() {
       </PageHeader>
 
       <dl className="grid gap-4 sm:grid-cols-3">
-        <Stat label="Provider-side outages" value={String(r.provider.length)} detail={r.providerDown > 0 ? `${msSpan(r.providerDown)} down` : "no downtime"} />
-        <Stat label="All incidents" value={String(r.incidents.length)} detail={r.down > 0 ? `${msSpan(r.down)} down in total` : "no downtime"} />
+        <Stat
+          label="Provider-side outages"
+          value={String(r.provider.length - r.providerPartial.length)}
+          detail={`${r.providerDown > 0 ? `${msSpan(r.providerDown)} fully down` : "no downtime"}${
+            r.providerPartial.length > 0 ? ` · plus ${r.providerPartial.length} partial, ${msSpan(r.providerPartialTime)}` : ""
+          }`}
+        />
+        <Stat
+          label="All incidents"
+          value={String(r.incidents.length)}
+          detail={r.down + r.degraded > 0 ? `${msSpan(r.down)} down · ${msSpan(r.degraded)} degraded` : "no downtime"}
+        />
         <Stat
           label="Median speed"
           value={r.tests.length ? `${Math.round(r.medianDown ?? 0)} / ${Math.round(r.medianUp ?? 0)} Mbps` : "—"}
@@ -99,6 +111,8 @@ export function ReportView() {
         </dl>
       )}
 
+      {r.patterns.length > 0 && <PatternTable groups={r.patterns} />}
+
       <UptimeStrip incidents={incidents} since={meta?.monitoring_since} now={now} days={days} />
 
       <IncidentTable
@@ -121,7 +135,8 @@ export function ReportView() {
 
       <p className="text-xs text-muted-foreground">
         Provider-side means wirewolf blamed the ISP's network or the internet beyond it; the router, Wi-Fi, DNS, and web checks
-        count as your side. Each incident keeps the evidence from its worst moment on its own page.
+        count as your side. A partial outage is one where the connection mostly worked, such as IPv6 failing while IPv4 worked.
+        Each incident keeps the evidence from its worst moment on its own page.
       </p>
     </div>
   )
@@ -175,6 +190,49 @@ function Stat({ label, value, detail }: { label: string; value: string; detail: 
   )
 }
 
+/**
+ * The patterns behind the period's incidents, so a support agent sees "IPv6 broke 3 times" before
+ * the list. Where wirewolf can't tell whose side a pattern is, the row says what it can't see.
+ */
+function PatternTable({ groups }: { groups: PatternGroup[] }) {
+  return (
+    <section className="flex flex-col gap-2">
+      <h2 className="text-sm font-medium">What kept going wrong</h2>
+      <Table className="md:table-fixed">
+        <TableHeader>
+          <TableRow>
+            <TableHead className="md:w-36">Pattern</TableHead>
+            <TableHead className="w-16 text-right">Times</TableHead>
+            <TableHead className="w-24 text-right">Total</TableHead>
+            <TableHead className="hidden md:table-cell md:w-48">Whose side</TableHead>
+            <TableHead className="hidden md:table-cell">What it means</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody className="tabular-nums">
+          {groups.map((g) => {
+            const info = patternInfo(g.pattern)
+            const worst = g.incidents.some((i) => i.severity === "down") ? "down" : "degraded"
+            return (
+              <TableRow key={g.pattern}>
+                <TableCell className="align-top">
+                  <PatternChip pattern={g.pattern} severity={worst} />
+                </TableCell>
+                <TableCell className="text-right align-top">{g.incidents.length}</TableCell>
+                <TableCell className="text-right align-top">{msSpan(g.total)}</TableCell>
+                <TableCell className="hidden align-top whitespace-normal md:table-cell">{info.sideLabel}</TableCell>
+                <TableCell className="hidden align-top whitespace-normal text-muted-foreground md:table-cell">
+                  {info.what}
+                  {info.unseen && <span className="mt-0.5 block text-xs">Can't see: {info.unseen}</span>}
+                </TableCell>
+              </TableRow>
+            )
+          })}
+        </TableBody>
+      </Table>
+    </section>
+  )
+}
+
 function IncidentTable({ title, empty, incidents, to }: { title: string; empty: string; incidents: Incident[]; to: number }) {
   return (
     <section className="flex flex-col gap-2">
@@ -190,6 +248,7 @@ function IncidentTable({ title, empty, incidents, to }: { title: string; empty: 
               <TableHead className="md:w-48">Started</TableHead>
               <TableHead className="md:w-32">Duration</TableHead>
               <TableHead className="md:w-32">Severity</TableHead>
+              <TableHead className="hidden md:table-cell md:w-36">Pattern</TableHead>
               <TableHead className="hidden md:table-cell">What happened</TableHead>
             </TableRow>
           </TableHeader>
@@ -208,6 +267,9 @@ function IncidentTable({ title, empty, incidents, to }: { title: string; empty: 
                 </TableCell>
                 <TableCell className="align-top md:align-middle">
                   <SeverityPill severity={i.severity} />
+                </TableCell>
+                <TableCell className="hidden md:table-cell">
+                  <PatternChip pattern={i.pattern} severity={i.severity} />
                 </TableCell>
                 <TableCell className="hidden whitespace-normal md:table-cell">
                   <a href={href({ name: "incident", id: i.id })} onClick={onLinkClick} className="hover:underline">

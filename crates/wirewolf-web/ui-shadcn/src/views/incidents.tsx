@@ -18,11 +18,23 @@ import { href, onLinkClick } from "@/lib/router"
 import { cn } from "@/lib/utils"
 import { CsvLink, PageHeader } from "@/components/page-header"
 import { UptimeStrip } from "@/components/uptime"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { PatternChip } from "@/components/pattern"
+import { groupByPattern, patternInfo } from "@/lib/patterns"
 
 export function IncidentsView() {
   const incidents = useLive((s) => s.incidents)
   const meta = useLive((s) => s.meta)
   const now = useNow(60_000)
+  const [view, setView] = useState<View>(readView)
+  const choose = (v: View) => {
+    setView(v)
+    try {
+      localStorage.setItem(VIEW_KEY, v)
+    } catch {
+      // Private windows can refuse storage; the choice just won't stick.
+    }
+  }
   return (
     <div className="flex flex-col gap-4">
       <PageHeader title="Incidents" description="Every period the network was degraded or down, open ones first. Each keeps the evidence from its worst moment.">
@@ -35,8 +47,97 @@ export function IncidentsView() {
         </div>
       </PageHeader>
       <UptimeStrip incidents={incidents} since={meta?.monitoring_since} now={now} />
-      <IncidentList />
+      <ToggleGroup variant="segmented" size="sm" value={[view]} onValueChange={(v) => v[0] && choose(v[0] as View)} aria-label="Group incidents" className="self-start">
+        <ToggleGroupItem value="time" className="px-3">
+          By time
+        </ToggleGroupItem>
+        <ToggleGroupItem value="pattern" className="px-3">
+          By pattern
+        </ToggleGroupItem>
+      </ToggleGroup>
+      {view === "time" ? <IncidentList /> : <PatternList />}
     </div>
+  )
+}
+
+type View = "time" | "pattern"
+const VIEW_KEY = "wirewolf.incidents.view"
+
+function readView(): View {
+  try {
+    return localStorage.getItem(VIEW_KEY) === "pattern" ? "pattern" : "time"
+  } catch {
+    return "time"
+  }
+}
+
+/**
+ * Incidents folded by pattern, so a problem that keeps coming back reads as one row with a count
+ * instead of scattered rows. Pattern, description, and numbers each get their own column.
+ */
+function PatternList() {
+  const all = useLive((s) => s.incidents)
+  const meta = useLive((s) => s.meta)
+  const now = useNow()
+  if (!meta) return <Skeleton className="h-64 w-full rounded-xl" />
+  if (all.length === 0) return <p className="py-16 text-center text-muted-foreground">No incidents recorded.</p>
+  const groups = groupByPattern(all, now)
+  return (
+    <Card className="py-2">
+      <CardContent className="px-2">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-32">Pattern</TableHead>
+              <TableHead>What happens</TableHead>
+              <TableHead className="text-right">Times</TableHead>
+              <TableHead className="text-right">Total</TableHead>
+              <TableHead className="hidden sm:table-cell">Last</TableHead>
+              <TableHead className="hidden md:table-cell">Whose side</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {groups.map((g) => {
+              const info = patternInfo(g.pattern)
+              const worst = g.incidents.some((i) => i.severity === "down") ? "down" : "degraded"
+              const last = g.incidents[0]
+              return (
+                <TableRow key={g.pattern} className={cn(!last.ended && "bg-fail/5")}>
+                  <TableCell className="align-top">
+                    <PatternChip pattern={g.pattern} severity={worst} />
+                  </TableCell>
+                  <TableCell className="whitespace-normal align-top">
+                    <div className="font-medium">{info.what}</div>
+                    <div className="mt-0.5 flex flex-wrap gap-x-2 text-[13px] text-muted-foreground">
+                      {g.incidents.slice(0, 6).map((i) => (
+                        <a key={i.id} href={href({ name: "incident", id: i.id })} onClick={onLinkClick} className="hover:text-foreground hover:underline">
+                          <RelTime at={i.started} />
+                        </a>
+                      ))}
+                      {g.incidents.length > 6 && <span>and {g.incidents.length - 6} more</span>}
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-right align-top tabular-nums">{g.incidents.length}</TableCell>
+                  <TableCell className="text-right align-top tabular-nums">{duration(new Date(0).toISOString(), new Date(g.total).toISOString())}</TableCell>
+                  <TableCell className="hidden align-top sm:table-cell">
+                    {last.ended ? <RelTime at={last.started} /> : <span className="text-fail">ongoing</span>}
+                  </TableCell>
+                  <TableCell className="hidden align-top whitespace-normal text-muted-foreground md:table-cell">
+                    {info.sideLabel}
+                    {info.side === "unsure" && info.unseen && (
+                      <span title={info.unseen} className="cursor-help">
+                        {" "}
+                        (can't tell)
+                      </span>
+                    )}
+                  </TableCell>
+                </TableRow>
+              )
+            })}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
   )
 }
 

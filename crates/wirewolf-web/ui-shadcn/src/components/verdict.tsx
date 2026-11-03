@@ -4,6 +4,8 @@ import type { Severity, Snapshot } from "@/lib/api"
 import { Lasting } from "./time"
 import { SeverityPill } from "./status"
 import { Explanation } from "./explain"
+import { PatternChip, WorksTable } from "./pattern"
+import { patternInfo, worksGrid } from "@/lib/patterns"
 
 /** The faint status band behind the status line and headline, one colour per verdict. */
 const band: Record<Severity, string> = {
@@ -36,6 +38,8 @@ export function VerdictBanner({
   const v = snapshot.verdict
   const healthy = v.severity === "healthy"
   const lead = v.bottom_line ?? v.detail
+  const grid = worksGrid(v.pattern, snapshot.hops.find((h) => h.id === v.blame))
+  const unseen = v.pattern ? patternInfo(v.pattern).unseen : undefined
   return (
     <section aria-label="Verdict">
       <div className={cn("rounded-lg px-4 py-3.5", band[v.severity])}>
@@ -50,6 +54,11 @@ export function VerdictBanner({
               </span>
             )}
             <span>{v.confidence} confidence</span>
+            {v.pattern && v.pattern !== "other" && (
+              <span>
+                <PatternChip pattern={v.pattern} severity={v.severity} />
+              </span>
+            )}
             {healthy && recent != null && (
               <span>{recent === 0 ? "no incidents" : recent === 1 ? "1 incident" : `${recent} incidents`} in the last 24 h</span>
             )}
@@ -61,6 +70,12 @@ export function VerdictBanner({
         </h1>
       </div>
       <p className="mt-3 max-w-[68ch] px-4 text-[15px] text-foreground/80 text-pretty">{lead}</p>
+      {grid && <WorksTable grid={grid} className="mx-4 mt-3" />}
+      {unseen && (
+        <p className="mt-2 max-w-[68ch] px-4 text-[13px] text-muted-foreground text-pretty">
+          <span className="font-medium text-foreground/70">Can't see:</span> {unseen}
+        </p>
+      )}
       {v.severity !== "unknown" && <Explanation snapshot={snapshot} />}
     </section>
   )
