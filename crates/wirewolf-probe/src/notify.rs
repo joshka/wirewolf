@@ -224,7 +224,7 @@ mod tests {
 
     fn incident(severity: Severity, ended: Option<i64>) -> Incident {
         let at = Timestamp::from_second(0).unwrap();
-        let verdict = Verdict { severity, headline: "h".into(), detail: String::new(), blame: Some("isp".into()), confidence: Confidence::High, fix_hint: None, method: String::new(), bottom_line: None, confidence_reason: None, steps: vec![], held_cycles: None };
+        let verdict = Verdict { severity, headline: "h".into(), detail: String::new(), blame: Some("isp".into()), confidence: Confidence::High, fix_hint: None, method: String::new(), bottom_line: None, confidence_reason: None, steps: vec![], held_cycles: None, pattern: None };
         Incident {
             id: "inc-1".into(),
             started: at,
@@ -233,6 +233,7 @@ mod tests {
             headline: "Your internet provider's connection is down".into(),
             blame: Some("isp".into()),
             evidence: Snapshot { at, verdict, hops: vec![], open_incident: None, targets: vec![] },
+            pattern: None,
         }
     }
 
