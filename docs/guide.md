@@ -234,8 +234,14 @@ lossy too, because routers on the way rate-limit ICMP.
 
 ### `wirewolf serve`
 
-Runs the probes, keeps history in SQLite (`storage.db`, kept for `storage.retention`, 30 days by
-default), and serves the dashboard and API on `0.0.0.0:7465`. Useful flags:
+Runs the probes, keeps history in SQLite (`storage.db`), and serves the dashboard and API on
+`0.0.0.0:7465`. History is kept in tiers: every sample for `storage.retention` (62 days by
+default, so two whole calendar months always fit), hourly summaries for
+`storage.hourly_retention` (two years), and daily summaries for `storage.daily_retention`
+(forever). With `storage.incident_detail`, the samples from an hour either side of each incident
+are kept as long as the hourly summaries, so an old incident keeps its detail. Ten hops and
+targets at the default 30s interval take about 2 MB a day of samples and 7 MB a year of hourly
+summaries. Useful flags:
 
 - `--demo [--scenario <id>]` serves scripted data instead of probing: a day of history with past
   incidents, and a scenario switcher in the sidebar. Scenarios are `healthy`, `wifi_loss`,

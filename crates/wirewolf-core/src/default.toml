@@ -152,8 +152,17 @@ plan_up_mbps = 0
 [storage]
 # SQLite history file. WIREWOLF_DB, --db.
 db = "wirewolf.db"
-# How long to keep history. WIREWOLF_RETENTION, --retention.
-retention = "30d"
+# How long to keep every sample. 62 days always covers two whole calendar months, at about 2 MB a
+# day for ten hops and targets every 30s. WIREWOLF_RETENTION, --retention.
+retention = "62d"
+# How long to keep hourly summaries (min, median, p95, max, loss per hop), which History uses for
+# long ranges. About 7 MB a year. Never less than retention.
+hourly_retention = "730d"
+# How long to keep daily summaries; "0" keeps them forever. Under 1 MB a year.
+daily_retention = "0"
+# Keep every sample from an hour either side of each incident as long as the hourly summaries,
+# so the evidence for an old incident keeps its detail.
+incident_detail = true
 
 [notify]
 # Where to send a message when an incident opens, gets worse, or closes. Each channel is off while

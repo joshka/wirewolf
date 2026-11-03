@@ -207,7 +207,15 @@ pub struct Speed {
 pub struct Storage {
     /// SQLite history file.
     pub db: PathBuf,
+    /// How long to keep every sample.
     pub retention: Dur,
+    /// How long to keep hourly summaries, never less than `retention`.
+    pub hourly_retention: Dur,
+    /// How long to keep daily summaries; `0` keeps them forever.
+    pub daily_retention: Dur,
+    /// Keep every sample from an hour either side of each incident for as long as the hourly
+    /// summaries, rather than `retention`.
+    pub incident_detail: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -424,7 +432,8 @@ impl Default for Notify {
 
 impl Default for Storage {
     fn default() -> Self {
-        Self { db: "wirewolf.db".into(), retention: Dur::secs(30 * 24 * 60 * 60) }
+        const DAY: u64 = 24 * 60 * 60;
+        Self { db: "wirewolf.db".into(), retention: Dur::secs(62 * DAY), hourly_retention: Dur::secs(730 * DAY), daily_retention: Dur::ZERO, incident_detail: true }
     }
 }
 
@@ -469,6 +478,8 @@ pub fn redact_url(url: &str) -> String {
 pub struct Dur(pub Duration);
 
 impl Dur {
+    pub const ZERO: Self = Self(Duration::ZERO);
+
     pub const fn secs(s: u64) -> Self {
         Self(Duration::from_secs(s))
     }

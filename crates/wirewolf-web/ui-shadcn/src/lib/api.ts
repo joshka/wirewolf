@@ -129,7 +129,8 @@ export interface Config {
   incidents: { open_after: number; close_after: number }
   notify?: { ntfy: string; ntfy_token: string; webhook: string; min_severity: "degraded" | "down"; resolved: boolean }
   speed: { backend: string; interval: string; server: string; streams: number; duration: string; plan_down_mbps?: number; plan_up_mbps?: number }
-  storage: { db: string; retention: string }
+  /** Older servers have only `db` and `retention`. */
+  storage: { db: string; retention: string; hourly_retention?: string; daily_retention?: string; incident_detail?: boolean }
   /** Server log filter (1.6). */
   log?: { filter: string }
   targets: UserTargetConfig[]

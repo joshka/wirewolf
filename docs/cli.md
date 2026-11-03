@@ -77,7 +77,7 @@ Options:
           [env: WIREWOLF_DB]
 
       --retention <RETENTION>
-          How long to keep history, for example `30d`
+          How long to keep every sample, for example `62d`. Hourly and daily summaries are kept longer
 
           [env: WIREWOLF_RETENTION]
 

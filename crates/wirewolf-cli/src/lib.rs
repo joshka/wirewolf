@@ -118,7 +118,7 @@ struct LiveArgs {
     /// SQLite history file.
     #[arg(long, env = "WIREWOLF_DB")]
     db: Option<String>,
-    /// How long to keep history, for example `30d`.
+    /// How long to keep every sample, for example `62d`. Hourly and daily summaries are kept longer.
     #[arg(long, env = "WIREWOLF_RETENTION")]
     retention: Option<String>,
 }

@@ -346,8 +346,17 @@ export function SettingsView() {
           <Field ctx={ctx} k="storage.db" label="History file">
             <Text ctx={ctx} k="storage.db" width="long" placeholder="memory only" />
           </Field>
-          <Field ctx={ctx} k="storage.retention" label="Keep history">
+          <Field ctx={ctx} k="storage.retention" label="Keep every sample" hint="62d always covers two whole months">
             <Text ctx={ctx} k="storage.retention" width="short" />
+          </Field>
+          <Field ctx={ctx} k="storage.hourly_retention" label="Keep hourly summaries" hint="For long History ranges; about 7 MB a year">
+            <Text ctx={ctx} k="storage.hourly_retention" width="short" />
+          </Field>
+          <Field ctx={ctx} k="storage.daily_retention" label="Keep daily summaries" hint="0 keeps them forever">
+            <Text ctx={ctx} k="storage.daily_retention" width="short" />
+          </Field>
+          <Field ctx={ctx} k="storage.incident_detail" label="Keep detail around incidents" hint="Every sample an hour either side, as long as the hourly summaries">
+            <Toggle ctx={ctx} k="storage.incident_detail" />
           </Field>
         </Rows>
         <List
@@ -886,7 +895,7 @@ const KEYS = {
   internet: ["internet.port", "internet.icmp", "internet.targets"],
   web: ["web.captive_portal", "web.tls_host", "web.sites"],
   notify: ["notify.ntfy", "notify.ntfy_token", "notify.webhook", "notify.min_severity", "notify.resolved"],
-  server: ["server.listen", "server.allowed_hosts", "storage.db", "storage.retention"],
+  server: ["server.listen", "server.allowed_hosts", "storage.db", "storage.retention", "storage.hourly_retention", "storage.daily_retention", "storage.incident_detail"],
 }
 const ALL_KEYS = ["targets", ...Object.values(KEYS).flat()]
 
