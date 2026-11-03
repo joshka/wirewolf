@@ -3,18 +3,137 @@
 //! The store follows the hub's event stream rather than hooking into it, so the hub stays
 //! storage-agnostic: samples, finished speed runs, and every incident change are written as they
 //! are broadcast. At startup [`Store::load`] returns recent history for [`Hub::load_history`].
+//!
+//! History is kept in tiers (`[storage]` in the config): every sample for `retention`, hourly and
+//! daily summaries for longer. Summaries are written as each hour and day closes, always from
+//! the raw samples, so they can be dropped and rebuilt while those samples are still kept.
 
 use std::path::Path;
 use std::time::Duration;
 
-use jiff::{SignedDuration, Timestamp};
+use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Timestamp, ToSpan};
 use rusqlite::{Connection, params};
 use tokio::sync::broadcast::error::RecvError;
 use wirewolf_core::Hub;
+use wirewolf_core::config::Storage;
 use wirewolf_core::model::{Activity, Event, Incident, Sample, SpeedRun, SpeedState, Status};
 
 pub struct Store {
     conn: Connection,
+    /// Where days start, for daily summaries.
+    tz: TimeZone,
+}
+
+/// How long each tier of history is kept.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Retention {
+    /// Every sample, and the activity timeline.
+    pub raw: SignedDuration,
+    /// Hourly summaries, incidents, speed runs, and samples around incidents. Never less than
+    /// `raw`.
+    pub hourly: SignedDuration,
+    /// Daily summaries, or `None` to keep them forever. Never less than `hourly`.
+    pub daily: Option<SignedDuration>,
+    /// Keep samples within [`INCIDENT_MARGIN`] of an incident as long as `hourly`.
+    pub incident_detail: bool,
+}
+
+impl Retention {
+    pub fn from_config(s: &Storage) -> anyhow::Result<Self> {
+        let raw = SignedDuration::try_from(s.retention.0)?;
+        let hourly = SignedDuration::try_from(s.hourly_retention.0)?.max(raw);
+        let daily = Some(SignedDuration::try_from(s.daily_retention.0)?).filter(|d| !d.is_zero()).map(|d| d.max(hourly));
+        Ok(Self { raw, hourly, daily, incident_detail: s.incident_detail })
+    }
+}
+
+/// How much of the samples before and after an incident `incident_detail` keeps.
+pub const INCIDENT_MARGIN: SignedDuration = SignedDuration::from_hours(1);
+
+/// A summary tier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tier {
+    Hour,
+    Day,
+}
+
+impl Tier {
+    fn key(self) -> &'static str {
+        match self {
+            Tier::Hour => "hour",
+            Tier::Day => "day",
+        }
+    }
+}
+
+/// Bins in [`Rollup::hist`].
+pub const HIST_BINS: usize = 16;
+
+/// The [`HIST_BINS`] bin a round trip falls in: bin 0 is under 0.25 ms, then each bin doubles
+/// (0.25–0.5, 0.5–1, 1–2 ms…), and the last holds everything from 4 s up.
+pub fn hist_bin(rtt_ms: f64) -> usize {
+    if rtt_ms < 0.25 { 0 } else { ((rtt_ms * 4.0).log2().floor() as usize + 1).min(HIST_BINS - 1) }
+}
+
+/// One hop's samples over an hour or a day.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Rollup {
+    pub start: Timestamp,
+    pub hop: String,
+    pub samples: u32,
+    /// Samples with a round trip, that is, the hop answered.
+    pub answered: u32,
+    pub rtt_avg: Option<f64>,
+    pub rtt_min: Option<f64>,
+    pub rtt_p50: Option<f64>,
+    pub rtt_p95: Option<f64>,
+    pub rtt_max: Option<f64>,
+    /// Mean loss across the samples.
+    pub loss_pct: Option<f64>,
+    /// The worst status of any sample.
+    pub worst: Status,
+    /// Round trips counted into [`hist_bin`] bins, so a percentile nobody thought of yet can still
+    /// be estimated once the samples are gone.
+    pub hist: [u32; HIST_BINS],
+}
+
+impl Rollup {
+    fn of(start: Timestamp, hop: String, samples: &[Sample]) -> Self {
+        let mut rtts: Vec<f64> = samples.iter().filter_map(|s| s.rtt_ms).collect();
+        rtts.sort_by(f64::total_cmp);
+        let rank = |p: f64| rtts.get(((p * rtts.len() as f64).ceil() as usize).saturating_sub(1)).copied();
+        let losses: Vec<f64> = samples.iter().filter_map(|s| s.loss_pct).collect();
+        let mut hist = [0; HIST_BINS];
+        for r in &rtts {
+            hist[hist_bin(*r)] += 1;
+        }
+        Self {
+            start,
+            hop,
+            samples: samples.len() as u32,
+            answered: rtts.len() as u32,
+            rtt_avg: (!rtts.is_empty()).then(|| rtts.iter().sum::<f64>() / rtts.len() as f64),
+            rtt_min: rtts.first().copied(),
+            rtt_p50: rank(0.5),
+            rtt_p95: rank(0.95),
+            rtt_max: rtts.last().copied(),
+            loss_pct: (!losses.is_empty()).then(|| losses.iter().sum::<f64>() / losses.len() as f64),
+            worst: samples.iter().map(|s| s.status).max_by_key(|s| severity(*s)).unwrap_or(Status::Pending),
+            hist,
+        }
+    }
+}
+
+/// How bad a status is, for [`Rollup::worst`].
+fn severity(s: Status) -> u8 {
+    match s {
+        Status::Fail => 4,
+        Status::Warn => 3,
+        Status::Pass => 2,
+        Status::Skip => 1,
+        Status::NotApplicable | Status::Pending => 0,
+    }
 }
 
 /// History loaded at startup.
@@ -81,9 +200,25 @@ impl Store {
              CREATE TABLE IF NOT EXISTS settings (
                  key TEXT PRIMARY KEY,
                  value TEXT NOT NULL
-             );",
+             );
+             CREATE TABLE IF NOT EXISTS rollups (
+                 tier TEXT NOT NULL,
+                 start_ms INTEGER NOT NULL,
+                 hop TEXT NOT NULL,
+                 samples INTEGER NOT NULL,
+                 answered INTEGER NOT NULL,
+                 rtt_avg REAL,
+                 rtt_min REAL,
+                 rtt_p50 REAL,
+                 rtt_p95 REAL,
+                 rtt_max REAL,
+                 loss_pct REAL,
+                 worst TEXT NOT NULL,
+                 hist BLOB NOT NULL,
+                 PRIMARY KEY (tier, start_ms, hop)
+             ) WITHOUT ROWID;",
         )?;
-        Ok(Self { conn })
+        Ok(Self { conn, tz: TimeZone::system() })
     }
 
     /// This install's id, made up and saved the first time it's asked for.
@@ -122,13 +257,138 @@ impl Store {
         Ok(())
     }
 
-    /// Deletes everything older than `keep`.
-    pub fn prune(&self, now: Timestamp, keep: SignedDuration) -> rusqlite::Result<usize> {
-        let cutoff = (now - keep).as_millisecond();
-        let mut n = self.conn.execute("DELETE FROM samples WHERE at_ms < ?1", [cutoff])?;
-        n += self.conn.execute("DELETE FROM speed_runs WHERE started_ms < ?1", [cutoff])?;
-        n += self.conn.execute("DELETE FROM activity WHERE at_ms < ?1", [cutoff])?;
-        n += self.conn.execute("DELETE FROM incidents WHERE started_ms < ?1 AND json_extract(json, '$.ended') IS NOT NULL", [cutoff])?;
+    /// Writes the summary of every hour and day that has closed since the last one written,
+    /// from the raw samples. Returns how many summaries were written.
+    pub fn roll_up(&self, now: Timestamp) -> anyhow::Result<usize> {
+        let mut n = 0;
+        for tier in [Tier::Hour, Tier::Day] {
+            let last: Option<i64> = self.conn.query_row("SELECT max(start_ms) FROM rollups WHERE tier = ?1", [tier.key()], |r| r.get(0))?;
+            let mut start = match last {
+                Some(ms) => self.next_start(tier, Timestamp::from_millisecond(ms)?)?,
+                None => {
+                    let first: Option<i64> = self.conn.query_row("SELECT min(at_ms) FROM samples", [], |r| r.get(0))?;
+                    let Some(first) = first else { continue };
+                    self.period_start(tier, Timestamp::from_millisecond(first)?)?
+                }
+            };
+            // Only closed periods, so a summary never changes once written.
+            let open = self.period_start(tier, now)?;
+            while start < open {
+                let end = self.next_start(tier, start)?;
+                n += self.write_rollups(tier, start, end)?;
+                start = end;
+            }
+        }
+        Ok(n)
+    }
+
+    /// The start of the hour or local day `t` falls in.
+    fn period_start(&self, tier: Tier, t: Timestamp) -> anyhow::Result<Timestamp> {
+        Ok(match tier {
+            Tier::Hour => Timestamp::from_second(t.as_second().div_euclid(3600) * 3600)?,
+            Tier::Day => t.to_zoned_datetime(self.tz.clone()).start_of_day()?.timestamp(),
+        })
+    }
+
+    /// The start of the period after the one starting at `start`. Days follow the calendar, so
+    /// one can be 23 or 25 hours long.
+    fn next_start(&self, tier: Tier, start: Timestamp) -> anyhow::Result<Timestamp> {
+        Ok(match tier {
+            Tier::Hour => start + 1.hour(),
+            Tier::Day => start.to_zoned_datetime(self.tz.clone()).checked_add(1.day())?.timestamp(),
+        })
+    }
+
+    fn write_rollups(&self, tier: Tier, start: Timestamp, end: Timestamp) -> anyhow::Result<usize> {
+        let mut stmt = self.conn.prepare_cached("SELECT at_ms, hop, status, rtt_ms, jitter_ms, loss_pct FROM samples WHERE at_ms >= ?1 AND at_ms < ?2 ORDER BY hop, at_ms")?;
+        let samples = stmt.query_map([start.as_millisecond(), end.as_millisecond()], sample_row)?.collect::<Result<Vec<_>, _>>()?;
+        let mut n = 0;
+        for hop in samples.chunk_by(|a, b| a.hop == b.hop) {
+            let r = Rollup::of(start, hop[0].hop.clone(), hop);
+            let hist: Vec<u8> = r.hist.iter().flat_map(|c| c.to_le_bytes()).collect();
+            self.conn.execute(
+                "INSERT OR REPLACE INTO rollups (tier, start_ms, hop, samples, answered, rtt_avg, rtt_min, rtt_p50, rtt_p95, rtt_max, loss_pct, worst, hist)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                params![tier.key(), start.as_millisecond(), r.hop, r.samples, r.answered, r.rtt_avg, r.rtt_min, r.rtt_p50, r.rtt_p95, r.rtt_max, r.loss_pct, status_str(r.worst), hist],
+            )?;
+            n += 1;
+        }
+        Ok(n)
+    }
+
+    /// Summaries in `tier` that start in `since..until`, optionally for one hop, in time order.
+    pub fn rollups(&self, tier: Tier, hop: Option<&str>, since: Timestamp, until: Timestamp) -> anyhow::Result<Vec<Rollup>> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT start_ms, hop, samples, answered, rtt_avg, rtt_min, rtt_p50, rtt_p95, rtt_max, loss_pct, worst, hist FROM rollups
+             WHERE tier = ?1 AND start_ms >= ?2 AND start_ms < ?3 AND (?4 IS NULL OR hop = ?4) ORDER BY start_ms, hop",
+        )?;
+        let rows = stmt.query_map(params![tier.key(), since.as_millisecond(), until.as_millisecond(), hop], |row| {
+            let blob: Vec<u8> = row.get(11)?;
+            let mut hist = [0; HIST_BINS];
+            for (bin, bytes) in hist.iter_mut().zip(blob.as_chunks::<4>().0) {
+                *bin = u32::from_le_bytes(*bytes);
+            }
+            Ok(Rollup {
+                start: Timestamp::from_millisecond(row.get(0)?).unwrap_or(Timestamp::UNIX_EPOCH),
+                hop: row.get(1)?,
+                samples: row.get(2)?,
+                answered: row.get(3)?,
+                rtt_avg: row.get(4)?,
+                rtt_min: row.get(5)?,
+                rtt_p50: row.get(6)?,
+                rtt_p95: row.get(7)?,
+                rtt_max: row.get(8)?,
+                loss_pct: row.get(9)?,
+                worst: parse_status(&row.get::<_, String>(10)?),
+                hist,
+            })
+        })?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    /// Samples in `since..=until`, optionally for one hop, in time order.
+    pub fn samples(&self, hop: Option<&str>, since: Timestamp, until: Timestamp) -> anyhow::Result<Vec<Sample>> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT at_ms, hop, status, rtt_ms, jitter_ms, loss_pct FROM samples WHERE at_ms >= ?1 AND at_ms <= ?2 AND (?3 IS NULL OR hop = ?3) ORDER BY at_ms, rowid",
+        )?;
+        Ok(stmt.query_map(params![since.as_millisecond(), until.as_millisecond(), hop], sample_row)?.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    /// Deletes what each tier no longer keeps. Incidents still open are never deleted, and with
+    /// `incident_detail` the samples around an incident outlive the rest.
+    pub fn prune(&self, now: Timestamp, keep: &Retention) -> anyhow::Result<usize> {
+        let raw = (now - keep.raw).as_millisecond();
+        let hourly = (now - keep.hourly).as_millisecond();
+        let mut n = self.conn.execute("DELETE FROM samples WHERE at_ms < ?1", [hourly])?;
+        // Raw samples older than `raw` go, except those near an incident.
+        let mut kept = Vec::new();
+        if keep.incident_detail {
+            let mut stmt = self.conn.prepare("SELECT json FROM incidents WHERE started_ms < ?1")?;
+            for json in stmt.query_map([raw], |r| r.get::<_, String>(0))? {
+                let Ok(i) = serde_json::from_str::<Incident>(&json?) else { continue };
+                let from = (i.started - INCIDENT_MARGIN).as_millisecond();
+                let to = (i.ended.unwrap_or(now) + INCIDENT_MARGIN).as_millisecond();
+                kept.push((from, to));
+            }
+        }
+        kept.sort_unstable();
+        let mut from = i64::MIN;
+        for (start, end) in kept {
+            if start > from {
+                n += self.conn.execute("DELETE FROM samples WHERE at_ms >= ?1 AND at_ms < ?2", [from, start.min(raw)])?;
+            }
+            from = from.max(end + 1);
+        }
+        if from < raw {
+            n += self.conn.execute("DELETE FROM samples WHERE at_ms >= ?1 AND at_ms < ?2", [from, raw])?;
+        }
+        n += self.conn.execute("DELETE FROM activity WHERE at_ms < ?1", [raw])?;
+        n += self.conn.execute("DELETE FROM speed_runs WHERE started_ms < ?1", [hourly])?;
+        n += self.conn.execute("DELETE FROM incidents WHERE started_ms < ?1 AND json_extract(json, '$.ended') IS NOT NULL", [hourly])?;
+        n += self.conn.execute("DELETE FROM rollups WHERE tier = 'hour' AND start_ms < ?1", [hourly])?;
+        if let Some(daily) = keep.daily {
+            n += self.conn.execute("DELETE FROM rollups WHERE tier = 'day' AND start_ms < ?1", [(now - daily).as_millisecond()])?;
+        }
         Ok(n)
     }
 
@@ -144,16 +404,7 @@ impl Store {
     pub fn load_at(&self, since: Timestamp, limit: usize, now: Timestamp) -> anyhow::Result<History> {
         let mut stmt = self.conn.prepare("SELECT at_ms, hop, status, rtt_ms, jitter_ms, loss_pct FROM samples WHERE at_ms >= ?1 ORDER BY at_ms, rowid")?;
         let samples = stmt
-            .query_map([since.as_millisecond()], |row| {
-                Ok(Sample {
-                    at: Timestamp::from_millisecond(row.get(0)?).unwrap_or(Timestamp::UNIX_EPOCH),
-                    hop: row.get(1)?,
-                    status: parse_status(&row.get::<_, String>(2)?),
-                    rtt_ms: row.get(3)?,
-                    jitter_ms: row.get(4)?,
-                    loss_pct: row.get(5)?,
-                })
-            })?
+            .query_map([since.as_millisecond()], sample_row)?
             .collect::<Result<Vec<_>, _>>()?;
         let json_rows = |table: &str| -> anyhow::Result<Vec<String>> {
             let sql = format!("SELECT json FROM (SELECT json, started_ms FROM {table} ORDER BY started_ms DESC LIMIT ?1) ORDER BY started_ms");
@@ -179,10 +430,22 @@ impl Store {
         }
         let mut stmt = self.conn.prepare("SELECT json FROM (SELECT id, json FROM activity ORDER BY id DESC LIMIT ?1) ORDER BY id")?;
         let activity = stmt.query_map([limit as i64], |row| row.get::<_, String>(0))?.filter_map(|j| serde_json::from_str(&j.ok()?).ok()).collect();
-        let first: Option<i64> = self.conn.query_row("SELECT min(at_ms) FROM samples", [], |r| r.get(0))?;
+        let first: Option<i64> = self.conn.query_row("SELECT min(m) FROM (SELECT min(at_ms) AS m FROM samples UNION ALL SELECT min(start_ms) FROM rollups)", [], |r| r.get(0))?;
         let first_sample = first.and_then(|ms| Timestamp::from_millisecond(ms).ok());
         Ok(History { first_sample, samples, speed, incidents, activity, resumed, interrupted })
     }
+}
+
+/// A `samples` row selected as `at_ms, hop, status, rtt_ms, jitter_ms, loss_pct`.
+fn sample_row(row: &rusqlite::Row) -> rusqlite::Result<Sample> {
+    Ok(Sample {
+        at: Timestamp::from_millisecond(row.get(0)?).unwrap_or(Timestamp::UNIX_EPOCH),
+        hop: row.get(1)?,
+        status: parse_status(&row.get::<_, String>(2)?),
+        rtt_ms: row.get(3)?,
+        jitter_ms: row.get(4)?,
+        loss_pct: row.get(5)?,
+    })
 }
 
 fn status_str(s: Status) -> String {
@@ -193,8 +456,9 @@ fn parse_status(s: &str) -> Status {
     serde_json::from_value(serde_json::Value::String(s.into())).unwrap_or(Status::Pending)
 }
 
-/// Writes hub events to the store until the hub goes away, pruning to `retention` hourly.
-pub async fn follow(hub: Hub, store: Store, retention: SignedDuration) {
+/// Writes hub events to the store until the hub goes away. Hourly, it summarises the hours and
+/// days that have closed and prunes to `retention`.
+pub async fn follow(hub: Hub, store: Store, retention: Retention) {
     let mut events = hub.subscribe();
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Event>();
     // SQLite is blocking; keep it on its own thread.
@@ -224,8 +488,18 @@ pub async fn follow(hub: Hub, store: Store, retention: SignedDuration) {
             }
             if last_prune.is_none_or(|t| t.elapsed() > Duration::from_secs(3600)) {
                 last_prune = Some(std::time::Instant::now());
-                match store.prune(Timestamp::now(), retention) {
-                    Ok(n) if n > 0 => tracing::info!("pruned {n} history rows older than {retention:#}"),
+                let now = Timestamp::now();
+                match store.roll_up(now) {
+                    Ok(n) if n > 0 => tracing::debug!("wrote {n} history summaries"),
+                    Ok(_) => {}
+                    // Pruning now could delete samples that were never summarised.
+                    Err(e) => {
+                        tracing::warn!("summarising history: {e}");
+                        continue;
+                    }
+                }
+                match store.prune(now, &retention) {
+                    Ok(n) if n > 0 => tracing::info!("pruned {n} history rows past retention"),
                     Ok(_) => {}
                     Err(e) => tracing::warn!("pruning history: {e}"),
                 }
@@ -306,7 +580,9 @@ mod tests {
         store.insert_activity(&entry(8, t0 + 60.seconds())).unwrap();
         assert_eq!(store.load(t0 - 1.hour(), 10).unwrap().activity.iter().map(|a| a.id).collect::<Vec<_>>(), [7, 8]);
         // Pruning keeps recent rows.
-        assert_eq!(store.prune(t0 + 90.seconds(), SignedDuration::from_secs(45)), Ok(4));
+        let keep = SignedDuration::from_secs(45);
+        let keep = Retention { raw: keep, hourly: keep, daily: None, incident_detail: false };
+        assert_eq!(store.prune(t0 + 90.seconds(), &keep).unwrap(), 4);
         let h = store.load(t0 - 1.hour(), 10).unwrap();
         assert_eq!((h.samples.len(), h.activity.len()), (1, 1));
     }
@@ -395,7 +671,9 @@ mod tests {
         store.upsert_incident(&incident("old-open", t0 + 1.hour(), None)).unwrap();
         store.upsert_speed(&run("old", t0, SpeedState::Complete)).unwrap();
         store.insert_sample(&Sample { at: t0 + (40 * 24).hours(), hop: "gateway".into(), status: Status::Pass, rtt_ms: Some(1.0), jitter_ms: None, loss_pct: None }).unwrap();
-        let pruned = store.prune(t0 + (40 * 24).hours(), SignedDuration::from_hours(24 * 30)).unwrap();
+        let month = SignedDuration::from_hours(24 * 30);
+        let keep = Retention { raw: month, hourly: month, daily: None, incident_detail: false };
+        let pruned = store.prune(t0 + (40 * 24).hours(), &keep).unwrap();
         assert_eq!(pruned, 2, "the closed incident and the speed run");
         let h = store.load_at(t0 - 1.hour(), 10, t0 + (41 * 24).hours()).unwrap();
         assert_eq!(h.incidents.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(), ["old-open"]);
@@ -418,5 +696,108 @@ mod tests {
         assert_eq!((h.samples.len(), h.samples[0].status), (1, Status::Fail));
         drop(store);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    fn sample(at: Timestamp, hop: &str, rtt_ms: Option<f64>, status: Status) -> Sample {
+        Sample { at, hop: hop.into(), status, rtt_ms, jitter_ms: None, loss_pct: Some(if rtt_ms.is_some() { 0.0 } else { 100.0 }) }
+    }
+
+    fn utc_store() -> Store {
+        let mut store = Store::in_memory().unwrap();
+        store.tz = TimeZone::UTC;
+        store
+    }
+
+    #[test]
+    fn histogram_bins_double() {
+        assert_eq!([0.1, 0.3, 0.6, 1.0, 1.9, 2.0, 40.0, 9_000.0].map(hist_bin), [0, 1, 2, 3, 3, 4, 8, 15]);
+    }
+
+    #[test]
+    fn closed_hours_and_days_are_summarised_once() {
+        let store = utc_store();
+        let t0: Timestamp = "2026-10-01T00:00:00Z".parse().unwrap();
+        // Two days of a sample every 10 minutes, with one bad hour on the first day.
+        for m in (0..2 * 24 * 60).step_by(10) {
+            let at = t0 + (m as i64).minutes();
+            let bad = (600..660).contains(&m);
+            store.insert_sample(&sample(at, "gateway", Some(if bad { 100.0 } else { 2.0 }), if bad { Status::Warn } else { Status::Pass })).unwrap();
+            store.insert_sample(&sample(at, "dns", (m != 610).then_some(10.0), if m == 610 { Status::Fail } else { Status::Pass })).unwrap();
+        }
+        // Halfway through the second day: 36 closed hours and one closed day, for two hops.
+        let now = t0 + 36.hours() + 5.minutes();
+        assert_eq!(store.roll_up(now).unwrap(), 2 * 36 + 2);
+        assert_eq!(store.roll_up(now).unwrap(), 0, "nothing new has closed");
+
+        let hours = store.rollups(Tier::Hour, Some("gateway"), t0, now).unwrap();
+        assert_eq!(hours.len(), 36);
+        let bad = &hours[10];
+        assert_eq!((bad.samples, bad.rtt_avg, bad.worst), (6, Some(100.0), Status::Warn));
+        let dns = &store.rollups(Tier::Hour, Some("dns"), t0 + 10.hours(), t0 + 11.hours()).unwrap()[0];
+        assert_eq!((dns.samples, dns.answered, dns.worst), (6, 5, Status::Fail));
+        assert!((dns.loss_pct.unwrap() - 100.0 / 6.0).abs() < 1e-9);
+
+        let day = &store.rollups(Tier::Day, Some("gateway"), t0, now).unwrap()[0];
+        assert_eq!((day.samples, day.rtt_min, day.rtt_p50, day.rtt_p95, day.rtt_max), (144, Some(2.0), Some(2.0), Some(2.0), Some(100.0)), "6 bad samples of 144 are under 5%");
+        assert_eq!(day.hist.iter().sum::<u32>(), 144);
+        assert_eq!((day.hist[hist_bin(2.0)], day.hist[hist_bin(100.0)]), (138, 6));
+
+        // The rest of the second day closes later.
+        assert_eq!(store.roll_up(t0 + 48.hours()).unwrap(), 2 * 12 + 2);
+    }
+
+    #[test]
+    fn days_follow_the_local_calendar() {
+        let mut store = Store::in_memory().unwrap();
+        store.tz = TimeZone::get("America/Los_Angeles").unwrap();
+        // Clocks go back on 1 November 2026, so that day is 25 hours long.
+        let start: Timestamp = "2026-11-01T07:00:00Z".parse().unwrap();
+        for h in 0..25 {
+            store.insert_sample(&sample(start + (h as i64).hours(), "gateway", Some(1.0), Status::Pass)).unwrap();
+        }
+        store.roll_up(start + 26.hours()).unwrap();
+        let days = store.rollups(Tier::Day, None, start, start + 26.hours()).unwrap();
+        assert_eq!(days.iter().map(|d| d.samples).collect::<Vec<_>>(), [25]);
+    }
+
+    #[test]
+    fn tiers_are_pruned_separately_and_incidents_keep_their_detail() {
+        let store = utc_store();
+        let t0: Timestamp = "2026-01-01T00:00:00Z".parse().unwrap();
+        // A sample every hour for 100 days, and an incident on day 30.
+        for h in 0..100 * 24 {
+            store.insert_sample(&sample(t0 + (h as i64).hours(), "gateway", Some(1.0), Status::Pass)).unwrap();
+        }
+        let inc = t0 + (30 * 24).hours();
+        store.upsert_incident(&incident("inc-1", inc, Some(inc + 30.minutes()))).unwrap();
+        let now = t0 + (100 * 24).hours();
+        store.roll_up(now).unwrap();
+        let days = |n: i64| SignedDuration::from_hours(24 * n);
+        let keep = Retention { raw: days(62), hourly: days(80), daily: None, incident_detail: true };
+        store.prune(now, &keep).unwrap();
+
+        let raw = store.samples(None, t0, now).unwrap();
+        // The last 62 days, plus an hour either side of the incident (inclusive of both ends).
+        assert_eq!(raw.len(), 62 * 24 + 3);
+        assert_eq!(raw[0].at, inc - 1.hour());
+        assert_eq!(store.rollups(Tier::Hour, None, t0, now).unwrap().len(), 80 * 24);
+        assert_eq!(store.rollups(Tier::Day, None, t0, now).unwrap().len(), 100, "kept forever");
+        assert_eq!(store.load_at(t0, 10, now).unwrap().incidents.len(), 1);
+
+        // Past the hourly tier, the incident and its samples go too.
+        store.prune(now + days(80), &keep).unwrap();
+        assert!(store.samples(None, t0, inc + 2.hours()).unwrap().is_empty());
+        assert!(store.load_at(t0, 10, now + days(80)).unwrap().incidents.is_empty());
+
+        let off = Retention { incident_detail: false, daily: Some(days(90)), ..keep };
+        assert_eq!(off, Retention::from_config(&Storage { retention: wirewolf_core::config::Dur::secs(62 * 86400), hourly_retention: wirewolf_core::config::Dur::secs(80 * 86400), daily_retention: wirewolf_core::config::Dur::secs(90 * 86400), incident_detail: false, ..Storage::default() }).unwrap());
+    }
+
+    #[test]
+    fn retention_tiers_never_shrink_below_the_one_before() {
+        let d = |n: u64| wirewolf_core::config::Dur::secs(n * 86400);
+        let r = Retention::from_config(&Storage { retention: d(62), hourly_retention: d(7), daily_retention: d(30), ..Storage::default() }).unwrap();
+        assert_eq!((r.hourly, r.daily), (SignedDuration::from_hours(62 * 24), Some(SignedDuration::from_hours(62 * 24))));
+        assert_eq!(Retention::from_config(&Storage::default()).unwrap().daily, None);
     }
 }

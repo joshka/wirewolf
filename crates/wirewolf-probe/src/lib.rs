@@ -89,7 +89,7 @@ pub fn attach_store(hub: &Hub, config: &Config) -> anyhow::Result<()> {
     if !history.interrupted.is_empty() {
         tokio::spawn(notify::interrupted(hub.clone(), history.interrupted));
     }
-    let retention = SignedDuration::try_from(config.storage.retention.0)?;
+    let retention = store::Retention::from_config(&config.storage)?;
     tokio::spawn(store::follow(hub.clone(), store, retention));
     Ok(())
 }
