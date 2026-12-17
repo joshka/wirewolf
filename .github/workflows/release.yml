@@ -103,6 +103,9 @@ jobs:
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
           VERSION: ${{ github.ref_name }}
+          # Crates released together depend on each other's new versions, which are always newer than
+          # the minimum age in .cargo/config.toml.
+          CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE: allow
         # Dependency order. Skip versions already on crates.io, e.g. a release published by hand.
         run: |
           version="${VERSION#v}"
