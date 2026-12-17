@@ -41,3 +41,9 @@ Tim Pope / Chris Beams style, not conventional commits:
 
 Add a line under `[Unreleased]` in `CHANGELOG.md` in the same commit as any change a user would
 notice. See [CONTRIBUTING.md](CONTRIBUTING.md#changelog) for what a good entry says.
+
+## GitHub Actions
+
+- GitHub Actions are locked in `.github/workflows/actions.lock`. After changing any `uses:`, run
+  `gh actions-lock` and commit both files. See `docs/github-actions.md`. Never edit or delete the
+  lockfile by hand.

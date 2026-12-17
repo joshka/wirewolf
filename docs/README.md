@@ -11,3 +11,4 @@ Start with the [project README](../README.md) for what wirewolf is and how to in
 - [Desktop app](app.md): the Mac app: building it, its menus and shortcuts, the status item,
   and notifications
 - [Design](design.md): the ideas behind wirewolf, its prior art, and how the code is laid out
+- [GitHub Actions maintenance](github-actions.md): adding or updating an action in CI
