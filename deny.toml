@@ -11,6 +11,9 @@ ignore = [
     # crypto-bigint 0.5 (via rsa and the p256/p384 curves): timing variability in constant-time
     # operations. Same exposure as above: signature verification of public data only.
     { id = "RUSTSEC-2026-0387", reason = "only public-key verification of ID tokens" },
+    # chrono is unmaintained (no known vulnerability). It is only here via oauth2 and openidconnect,
+    # and the latest releases of both still depend on it.
+    { id = "RUSTSEC-2026-0543", reason = "transitive via openidconnect; no release without chrono yet" },
     # The desktop app (wirewolf-app) builds for macOS. These are in Tauri's Linux-only tree
     # (GTK bindings and the D-Bus tray), which never compiles into the app.
     { id = "RUSTSEC-2024-0370", reason = "proc-macro-error via glib-macros: Linux-only GTK bindings" },
