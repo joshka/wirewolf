@@ -14,7 +14,7 @@
 # us; Dependabot (.github/dependabot.yml) proposes digest updates.
 
 # The dashboard is built with Node here; the final image has no Node.
-FROM --platform=$BUILDPLATFORM node:26-bookworm-slim@sha256:28147155d47dc31abe0a46e0d12b59b2fb3d0a2dcc5dc65fce76a074180b16fe AS ui
+FROM --platform=$BUILDPLATFORM node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS ui
 WORKDIR /ui
 RUN npm install -g pnpm@11.11.0
 COPY crates/wirewolf-web/ui-shadcn/package.json crates/wirewolf-web/ui-shadcn/pnpm-lock.yaml crates/wirewolf-web/ui-shadcn/pnpm-workspace.yaml ./
@@ -24,7 +24,7 @@ RUN pnpm build
 
 # The Rust stage runs natively on the build machine and cross-compiles for the target, so an
 # amd64 image builds quickly (and reliably) on an arm64 Mac without emulating rustc.
-FROM --platform=$BUILDPLATFORM rust:1-bookworm@sha256:48b7f435b8fc6378ce43b44f15e3a47fd8919b2825f835c39bd4bd3da50af5b8 AS build
+FROM --platform=$BUILDPLATFORM rust:1-bookworm@sha256:e8e9a26557403bec5a37ba8b0c3f57ec0992f984ade7dee820071ab418a86b85 AS build
 ARG TARGETARCH
 RUN case "$TARGETARCH" in \
       amd64) echo x86_64-unknown-linux-gnu > /rust-target; gcc=gcc-x86-64-linux-gnu ;; \
