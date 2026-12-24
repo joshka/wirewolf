@@ -1,5 +1,5 @@
-# Dependency and supply-chain checks. Runs on every push and PR, and daily so new advisories
-# against unchanged dependencies show up.
+# The merge gate: tests, lints, and dependency and supply-chain checks. Runs on every push and
+# PR, and daily so new advisories against unchanged dependencies show up.
 name: security
 
 on:
@@ -13,6 +13,27 @@ permissions:
   contents: read
 
 jobs:
+  # The default workspace crates: the CLI, the terminal UI, the server and their libraries.
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          components: clippy
+      # wirewolf-web embeds the dashboard by default, and its build.rs runs pnpm to build it.
+      - uses: pnpm/action-setup@v6.1.0
+        with:
+          version: 11
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 26
+      - run: cargo test --locked
+      - run: cargo clippy --all-targets --all-features --locked -- -D warnings
+
   cargo-deny:
     runs-on: ubuntu-latest
     steps:
@@ -72,7 +93,7 @@ jobs:
   # Passes only if every job above did. Require this one check to make them all block merging.
   required:
     runs-on: ubuntu-slim
-    needs: [cargo-deny, lockfiles, pnpm-audit, actions-lockfile]
+    needs: [rust, cargo-deny, lockfiles, pnpm-audit, actions-lockfile]
     if: ${{ always() }}
     permissions: {}
     steps:
