@@ -77,8 +77,8 @@ pub fn ago(at: Timestamp, now: Timestamp) -> String {
 /// Local wall-clock time, `14:05`, or `Oct 23 14:05` when not today.
 pub fn clock(at: Timestamp, now: Timestamp) -> String {
     let tz = TimeZone::system();
-    let at = at.to_zoned(tz.clone());
-    if at.date() == now.to_zoned(tz).date() {
+    let at = at.to_zoned_datetime(tz.clone());
+    if at.date() == now.to_zoned_datetime(tz).date() {
         at.strftime("%H:%M").to_string()
     } else {
         at.strftime("%b %d %H:%M").to_string()
@@ -87,7 +87,7 @@ pub fn clock(at: Timestamp, now: Timestamp) -> String {
 
 /// Local date and time with zone, for reports: `2026-10-24 15:40 AEDT`.
 pub fn datetime(at: Timestamp) -> String {
-    at.to_zoned(TimeZone::system())
+    at.to_zoned_datetime(TimeZone::system())
         .strftime("%Y-%m-%d %H:%M:%S %Z")
         .to_string()
 }
