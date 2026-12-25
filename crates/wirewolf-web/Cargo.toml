@@ -36,7 +36,6 @@ default = ["ui-shadcn"]
 ui-shadcn = ["dep:rust-embed"]
 
 [dev-dependencies]
-chrono = "0.4.45"
 http-body-util = "0.1.5"
 tower = { version = "0.5.3", features = ["util"] }
 wirewolf-core = { path = "../wirewolf-core", features = ["demo"] }

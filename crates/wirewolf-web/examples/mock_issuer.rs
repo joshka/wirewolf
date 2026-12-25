@@ -16,7 +16,7 @@ use axum::http::StatusCode;
 use axum::routing::{get, post};
 use base64::Engine;
 use openidconnect::core::{CoreIdToken, CoreIdTokenClaims, CoreJwsSigningAlgorithm, CoreRsaPrivateSigningKey};
-use openidconnect::{Audience, EmptyAdditionalClaims, EndUserEmail, IssuerUrl, JsonWebKeyId, Nonce, PrivateSigningKey, StandardClaims, SubjectIdentifier};
+use openidconnect::{JsonWebKeyId, PrivateSigningKey};
 use sha2::Digest;
 
 #[tokio::main]
@@ -97,20 +97,21 @@ async fn token(State(i): State<Issuer>, Form(form): Form<HashMap<String, String>
     if computed != challenge || form.get("code").map(String::as_str) != Some("good-code") {
         return (StatusCode::BAD_REQUEST, axum::Json(serde_json::json!({ "error": "invalid_grant" }))).into_response();
     }
-    let now = chrono::Utc::now();
-    let claims = CoreIdTokenClaims::new(
-        IssuerUrl::new(i.url.clone()).unwrap(),
-        vec![Audience::new("wirewolf".into())],
-        now + chrono::Duration::minutes(5),
-        now,
-        {
-            // `unverified:alice@example.com` leaves out `email_verified`, as some issuers do.
-            let (email, verified) = i.email.strip_prefix("unverified:").map_or((i.email.as_str(), Some(true)), |e| (e, None));
-            StandardClaims::new(SubjectIdentifier::new("alice-sub".into())).set_email(Some(EndUserEmail::new(email.into()))).set_email_verified(verified)
-        },
-        EmptyAdditionalClaims {},
-    )
-    .set_nonce(Some(Nonce::new(nonce)));
+    // `unverified:alice@example.com` leaves out `email_verified`, as some issuers do.
+    let (email, verified) = i.email.strip_prefix("unverified:").map_or((i.email.as_str(), Some(true)), |e| (e, None));
+    let now = jiff::Timestamp::now().as_second();
+    // Built from JSON because the constructor only takes chrono dates.
+    let claims: CoreIdTokenClaims = serde_json::from_value(serde_json::json!({
+        "iss": i.url,
+        "aud": ["wirewolf"],
+        "exp": now + 5 * 60,
+        "iat": now,
+        "nonce": nonce,
+        "sub": "alice-sub",
+        "email": email,
+        "email_verified": verified,
+    }))
+    .unwrap();
     let id_token = CoreIdToken::new(claims, i.key.as_ref(), CoreJwsSigningAlgorithm::RsaSsaPkcs1V15Sha256, None, None).unwrap();
     axum::Json(serde_json::json!({ "access_token": "at", "token_type": "Bearer", "expires_in": 300, "id_token": id_token.to_string() })).into_response()
 }
