@@ -11,7 +11,7 @@
 # measures the Docker bridge instead (the UI says so).
 
 # Base images are pinned by digest so a build is reproducible and a tag can't be swapped under
-# us; Dependabot (.github/dependabot.yml) proposes digest updates.
+# us; Renovate (.github/renovate.json) proposes digest updates.
 
 # The dashboard is built with Node here; the final image has no Node.
 FROM --platform=$BUILDPLATFORM node:26-bookworm-slim@sha256:28147155d47dc31abe0a46e0d12b59b2fb3d0a2dcc5dc65fce76a074180b16fe AS ui
