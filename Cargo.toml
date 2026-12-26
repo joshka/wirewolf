@@ -10,7 +10,7 @@ version = "0.2.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/joshka/wirewolf"
-rust-version = "1.89"
+rust-version = "1.100"
 
 [workspace.dependencies]
 wirewolf-core = { path = "crates/wirewolf-core", version = "0.2.0" }
