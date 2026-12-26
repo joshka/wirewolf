@@ -104,7 +104,7 @@ section + section { border-top: 1px solid var(--line) }
 
 footer { border-top: 1px solid var(--line); padding-block: 28px 40px; color: var(--muted); font-size: 14px }
 footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 24px }
-footer p { margin-right: auto }
+footer p { flex: 1 1 340px; max-width: 72ch; margin-right: auto }
 
 @media (max-width: 900px) {
   .hero > div { display: block }
