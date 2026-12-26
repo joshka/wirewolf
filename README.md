@@ -11,7 +11,12 @@ It probes the path from your machine outward (host → gateway → ISP → inter
 so "the internet was flaky last night" turns into a time, a hop, and a report you can send your
 ISP.
 
-![The Now page during an ISP outage: the verdict banner blames the ISP hop, and the hops after it are skipped](https://github.com/joshka/wirewolf/releases/download/v0.1.1/now-isp-outage.png)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/joshka/wirewolf/releases/download/v0.3.0/now-isp-outage.png">
+  <img src="https://github.com/joshka/wirewolf/releases/download/v0.3.0/outage-verdict.gif" alt="The dashboard as an ISP outage starts: the verdict turns from healthy to down, and its checks show the router answering, the provider's first router marked as the cause, and everything after it skipped">
+</picture>
+
+*Demo data, from `wirewolf serve --demo`.*
 
 ## Features
 
@@ -36,6 +41,14 @@ ISP.
   check` for scripts, with exit codes.
 - **Sign-in when you want it.** Reads are open on your LAN by default; changing settings needs
   OIDC or a trusted reverse-proxy header.
+
+## A report for your ISP
+
+The connection report covers the last 7 or 30 days: which problems were on the provider's side,
+how long they lasted, speeds against your plan, and how it was all measured. Print it, or copy it
+as text into a support chat.
+
+![The connection report: outages on the provider's side, speeds against the plan, and a table of what kept going wrong and whose side it was on](https://github.com/joshka/wirewolf/releases/download/v0.3.0/connection-report.png)
 
 ## Quick start
 
@@ -95,6 +108,8 @@ cd crates/wirewolf-app && cargo tauri build
 
 Builds `Wirewolf.app` (and a `.dmg`) from a checkout: the dashboard in a native window, a
 status item in the menu bar, and notifications. See [docs/app.md](docs/app.md).
+
+<img src="https://github.com/joshka/wirewolf/releases/download/v0.3.0/mac-app.png" width="600" alt="The Mac app: the same dashboard in a native window, showing a healthy network">
 
 ### Try it without probing anything
 
