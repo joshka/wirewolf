@@ -2,14 +2,14 @@
 
 Network diagnostics you can point a browser at.
 
-wirewolf is a small self-hosted service for your home network. Run it on a home server, NAS, or
-laptop, open it in a browser, and it answers three questions: **is the network broken, where, and
-since when?**
+wirewolf is a small self-hosted service for people with flaky home internet. Run it on a home
+server, NAS, or laptop, open it in a browser, and it answers three questions: **is the network
+broken, where, and since when?**
 
-It probes the path from your machine outward (host → gateway → ISP → internet → DNS → web) every
-30 seconds, blames the first hop that breaks, and keeps a history of incidents and speed tests,
-so "the internet was flaky last night" turns into a time, a hop, and a report you can send your
-ISP.
+Every 30 seconds it probes the path from your machine outward (host → gateway → ISP → internet →
+DNS → web) and blames the first hop that breaks. It keeps the results: latency and packet loss for
+each hop, speed tests, and a list of incidents with their start and end. You can look back at what
+your connection did last night or last month, and send your ISP a report.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="https://github.com/joshka/wirewolf/releases/download/v0.3.0/now-isp-outage.png">
@@ -29,12 +29,15 @@ ISP.
   `https://`, `ping://`, or `dns://` checks. A `critical` target can open incidents.
 - **Incidents.** Opened and closed automatically, with the evidence kept as it was and a
   copyable report for your ISP.
+- **History.** Every sample is kept for 62 days, hourly summaries for two years, and daily
+  summaries for good. Charts go back up to 90 days, and history, incidents, and speed tests
+  export as CSV.
 - **Speed tests.** Scheduled and on demand, against Cloudflare or Ookla's speedtest.net servers,
   with a bufferbloat grade. Built in; no external CLI.
 - **Ask an AI.** A compact, redacted summary of what wirewolf measured, ready to paste into a
   chat assistant.
-- **Works offline.** The dashboard is embedded in the binary and loads nothing from a CDN, so it
-  still works when the internet doesn't.
+- **Opens during an outage.** The dashboard is embedded in the binary and loads nothing from a
+  CDN.
 - **A Mac app.** The same dashboard in a native window, with a status item in the menu bar,
   notifications, and a Dock badge for open incidents ([docs/app.md](docs/app.md)).
 - **A terminal UI and a one-shot check.** `wirewolf tui` for a terminal dashboard, `wirewolf
@@ -50,9 +53,29 @@ as text into a support chat.
 
 ![The connection report: outages on the provider's side, speeds against the plan, and a table of what kept going wrong and whose side it was on](https://github.com/joshka/wirewolf/releases/download/v0.3.0/connection-report.png)
 
+## Compared with other tools
+
+| Tool | What it's for | How wirewolf differs |
+|---|---|---|
+| [Uptime Kuma](https://github.com/louislam/uptime-kuma) | Whether your sites and services are up, with status pages and over 90 kinds of notification | Checks the connection itself and says which part failed. If you run a homelab, you may want both |
+| [Speedtest Tracker](https://github.com/alexjustesen/speedtest-tracker) | Scheduled Ookla speed tests, with charts | Runs speed tests too, and checks the connection every 30 seconds between them |
+| [SmokePing](https://oss.oetiker.ch/smokeping/) | Detailed latency and packet loss graphs for the targets you configure | Works out the path without a config file, and turns bad spells into a list of incidents |
+| [PingPlotter](https://www.pingplotter.com/) | Graphs of every router between your computer and a site, in a Windows or Mac app | Runs on a home server and shows six steps instead of every router |
+
+wirewolf measures from the machine it runs on, so a wired server won't notice a Wi-Fi problem.
+
 ## Quick start
 
 ### Docker
+
+With [compose.yaml](compose.yaml):
+
+```sh
+curl -LO https://github.com/joshka/wirewolf/raw/main/compose.yaml
+docker compose up -d
+```
+
+Or with `docker run`:
 
 ```sh
 docker run -d --name wirewolf --restart unless-stopped --network host \
@@ -60,14 +83,15 @@ docker run -d --name wirewolf --restart unless-stopped --network host \
   -v wirewolf:/data ghcr.io/joshka/wirewolf
 ```
 
-Then open `http://<host>:7465`. Or, from a checkout, `docker compose up -d`. Host networking
-matters: on a bridge network the "gateway" wirewolf sees is Docker's bridge, not your router.
-[docs/deploy.md](docs/deploy.md) explains these options and how to expose wirewolf safely.
+Then open `http://<host>:7465`. Host networking matters: on a bridge network the "gateway"
+wirewolf sees is Docker's bridge, not your router. [docs/deploy.md](docs/deploy.md) explains these
+options and how to expose wirewolf safely.
 
 ### A binary
 
-Each [release](https://github.com/joshka/wirewolf/releases) has archives for Linux (x86_64 and
-aarch64, glibc 2.35 or newer) and macOS (Apple silicon and Intel). Unpack one and run it:
+[Releases](https://github.com/joshka/wirewolf/releases) from 0.3.0 on have archives for Linux
+(x86_64 and aarch64, glibc 2.35 or newer) and macOS (Apple silicon and Intel). 0.2.0 and earlier
+have none, so use Docker or `cargo install` for those. Unpack an archive and run it:
 
 ```sh
 tar -xzf wirewolf-v*.tar.gz && cd wirewolf-v*/
