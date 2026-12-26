@@ -169,6 +169,20 @@ pub struct BriefSpeed {
     pub bloat: Option<BloatGrade>,
 }
 
+/// Builds the brief for a hub's current state, or for one of its incidents. `None` before the
+/// first snapshot.
+pub fn of_hub(hub: &crate::Hub, incident: Option<&Incident>, options: &Options) -> Option<Brief> {
+    let snapshot = match incident {
+        Some(i) => i.evidence.clone(),
+        None => hub.snapshot()?,
+    };
+    let (meta, incidents, samples, speed) = (hub.meta(), hub.incidents(), hub.samples(None, None, None), hub.speed_runs());
+    // An incident's brief lists the incidents before it, not the ones that came later.
+    let start = incident.map_or(0, |i| incidents.iter().position(|x| x.id == i.id).unwrap_or(0));
+    let input = Input { meta: &meta, snapshot: &snapshot, incident, incidents: &incidents[start..], samples: &samples, speed: &speed };
+    Some(build(input, options))
+}
+
 /// Builds the brief for `input`.
 pub fn build(input: Input<'_>, options: &Options) -> Brief {
     let mut r = Redactor::new(options);

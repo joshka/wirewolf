@@ -10,6 +10,8 @@
 //! - [`editor`]: saves config changes back to the file, keeping its comments.
 //! - [`logs`]: recent server log lines for the dashboard, and the live log filter.
 //! - [`brief`]: the compact summary of the network for an AI assistant.
+//! - [`export`]: history, incidents, and speed tests as CSV, and the current state as Prometheus
+//!   metrics.
 //! - `demo` (feature `demo`): a scripted driver for `wirewolf serve --demo`.
 //!
 //! This crate is part of [wirewolf](https://github.com/joshka/wirewolf), a self-hosted network
@@ -23,6 +25,7 @@ pub mod config;
 pub mod diagnose;
 pub mod editor;
 pub mod explain;
+pub mod export;
 pub mod hub;
 pub mod logs;
 pub mod model;

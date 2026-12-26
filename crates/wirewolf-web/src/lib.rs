@@ -28,12 +28,11 @@ use serde::Deserialize;
 use tokio_stream::wrappers::BroadcastStream;
 use wirewolf_core::config::{self, Config};
 use wirewolf_core::editor::FieldError;
-use wirewolf_core::brief;
+use wirewolf_core::{brief, export};
 use wirewolf_core::model::{Activity, ActivityKind, Event, LogLine};
 use wirewolf_core::{Command, Hub};
 
 pub mod auth;
-mod export;
 #[cfg(feature = "ui-shadcn")]
 mod ui_shadcn;
 
@@ -307,20 +306,11 @@ fn build_brief(hub: &Hub, q: &BriefQuery) -> Result<brief::Brief, (StatusCode, S
     };
     let base = hub.config().map_or_else(brief::Options::default, |v| brief::Options::for_config(&v.config));
     let options = brief::Options { redact: q.redact.unwrap_or(true), window, ..base };
-    let meta = hub.meta();
-    let (incidents, samples, speed) = (hub.incidents(), hub.samples(None, None, None), hub.speed_runs());
     let incident = match &q.incident {
         Some(id) => Some(hub.incident(id).ok_or((StatusCode::NOT_FOUND, String::new()))?),
         None => None,
     };
-    let snapshot = match &incident {
-        Some(i) => i.evidence.clone(),
-        None => hub.snapshot().ok_or((StatusCode::NO_CONTENT, String::new()))?,
-    };
-    // An incident's brief lists the incidents before it, not the ones that came later.
-    let start = incident.as_ref().map_or(0, |i| incidents.iter().position(|x| x.id == i.id).unwrap_or(0));
-    let input = brief::Input { meta: &meta, snapshot: &snapshot, incident: incident.as_ref(), incidents: &incidents[start..], samples: &samples, speed: &speed };
-    Ok(brief::build(input, &options))
+    brief::of_hub(hub, incident.as_ref(), &options).ok_or((StatusCode::NO_CONTENT, String::new()))
 }
 
 /// `redact=false` shows public IPs and MAC addresses, so only those who can write may ask for it.

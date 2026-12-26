@@ -13,7 +13,10 @@ use crate::hub::{Command, Hub};
 use crate::model::*;
 
 /// Live update interval.
-const TICK: Duration = Duration::from_secs(2);
+pub const TICK: Duration = Duration::from_secs(2);
+
+/// Time between updates of a running speed test.
+pub const SPEED_STEP: Duration = Duration::from_millis(500);
 
 pub fn scenarios() -> Vec<Scenario> {
     let s = |id: &str, name: &str, description: &str| Scenario {
@@ -79,32 +82,20 @@ pub fn meta(scenario: &str) -> Meta {
 
 /// Backfills history, then publishes live data until the task is dropped.
 pub async fn run(hub: Hub, scenario: String) {
-    let mut scenario = scenario;
     let mut commands = hub.take_commands().expect("demo driver needs the command receiver");
-    hub.set_config(config().view());
-    backfill(&hub, Timestamp::now());
-    let mut started = tokio::time::Instant::now();
+    let mut demo = Demo::new(hub, &scenario, Timestamp::now());
     let mut ticker = tokio::time::interval(TICK);
+    let mut speed = tokio::time::interval(SPEED_STEP);
+    // Idle between speed tests, so don't catch up on the ticks that passed meanwhile.
+    speed.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         tokio::select! {
-            _ = ticker.tick() => {
-                let kind = kind_at(&scenario, started.elapsed());
-                publish(&hub, Timestamp::now(), kind);
-            }
+            _ = ticker.tick() => demo.tick(Timestamp::now()),
+            _ = speed.tick(), if !demo.speed.is_empty() => demo.step_speed(),
             Some(command) = commands.recv() => match command {
-                Command::SetScenario(id) if scenarios().iter().any(|s| s.id == id) => {
-                    scenario = id;
-                    started = tokio::time::Instant::now();
-                    hub.update_meta(|m| m.scenario = Some(scenario.clone()));
-                    let kind = kind_at(&scenario, Duration::ZERO);
-                    publish(&hub, Timestamp::now(), kind);
-                }
-                Command::SetScenario(_) => {}
-                Command::RunSpeedTest(_) if !hub.speed_running() => {
-                    let kind = kind_at(&scenario, started.elapsed());
-                    tokio::spawn(speed_test(hub.clone(), kind));
-                }
-                Command::RunSpeedTest(_) | Command::ApplyConfig(_) | Command::TestNotification(_) => {}
+                Command::SetScenario(id) => { demo.set_scenario(&id, Timestamp::now()); }
+                Command::RunSpeedTest(_) => { demo.run_speed(Timestamp::now()); }
+                Command::ApplyConfig(_) | Command::TestNotification(_) => {}
             }
         }
     }
@@ -530,12 +521,12 @@ fn speed_result(kind: Kind, id: String, started: Timestamp) -> SpeedRun {
     }
 }
 
-async fn speed_test(hub: Hub, kind: Kind) {
-    let started = Timestamp::now();
+/// Every update of one scripted speed test, [`SPEED_STEP`] apart, ending with its result.
+fn speed_frames(kind: Kind, started: Timestamp) -> Vec<SpeedRun> {
     let id = format!("speed-{}", started.as_millisecond());
-    let finished = speed_result(kind, id.clone(), started);
+    let finished = speed_result(kind, id, started);
     if kind == Kind::IspOutage {
-        hub.upsert_speed(SpeedRun {
+        return vec![SpeedRun {
             state: SpeedState::Failed,
             down_mbps: None,
             up_mbps: None,
@@ -546,27 +537,88 @@ async fn speed_test(hub: Hub, kind: Kind) {
             progress: None,
             error: Some("could not reach speed.cloudflare.com".into()),
             ..finished
-        });
-        return;
+        }];
     }
     // 10s: latency, then download ramp, then upload ramp.
-    for step in 0..=20u32 {
-        let progress = f64::from(step) / 20.0;
-        let down_phase = ((progress - 0.1) / 0.45).clamp(0.0, 1.0);
-        let up_phase = ((progress - 0.55) / 0.45).clamp(0.0, 1.0);
-        hub.upsert_speed(SpeedRun {
-            state: SpeedState::Running,
-            down_mbps: (down_phase > 0.0).then(|| round1(finished.down_mbps.unwrap() * down_phase.sqrt())),
-            up_mbps: (up_phase > 0.0).then(|| round1(finished.up_mbps.unwrap() * up_phase.sqrt())),
-            loaded_latency_ms: (down_phase > 0.0).then_some(finished.loaded_latency_ms.unwrap()),
-            bloat: None,
-            bytes_used: Some((finished.bytes_used.unwrap() as f64 * progress) as u64),
-            progress: Some(progress),
-            ..finished.clone()
-        });
-        tokio::time::sleep(Duration::from_millis(500)).await;
+    let mut frames: Vec<_> = (0..=20u32)
+        .map(|step| {
+            let progress = f64::from(step) / 20.0;
+            let down_phase = ((progress - 0.1) / 0.45).clamp(0.0, 1.0);
+            let up_phase = ((progress - 0.55) / 0.45).clamp(0.0, 1.0);
+            SpeedRun {
+                state: SpeedState::Running,
+                down_mbps: (down_phase > 0.0).then(|| round1(finished.down_mbps.unwrap() * down_phase.sqrt())),
+                up_mbps: (up_phase > 0.0).then(|| round1(finished.up_mbps.unwrap() * up_phase.sqrt())),
+                loaded_latency_ms: (down_phase > 0.0).then_some(finished.loaded_latency_ms.unwrap()),
+                bloat: None,
+                bytes_used: Some((finished.bytes_used.unwrap() as f64 * progress) as u64),
+                progress: Some(progress),
+                ..finished.clone()
+            }
+        })
+        .collect();
+    frames.push(finished);
+    frames
+}
+
+/// The demo without a clock or an async runtime, so it also runs in a browser as WebAssembly
+/// (`crates/wirewolf-demo`). The caller calls [`Demo::tick`] every [`TICK`] and, while a speed test runs, [`Demo::step_speed`] every
+/// [`SPEED_STEP`].
+#[derive(Debug)]
+pub struct Demo {
+    hub: Hub,
+    scenario: String,
+    started: Timestamp,
+    speed: std::collections::VecDeque<SpeedRun>,
+}
+
+impl Demo {
+    /// Backfills history up to `now` and publishes the first snapshot.
+    pub fn new(hub: Hub, scenario: &str, now: Timestamp) -> Self {
+        hub.set_config(config().view());
+        backfill(&hub, now);
+        let demo = Self { hub, scenario: scenario.into(), started: now, speed: Default::default() };
+        demo.tick(now);
+        demo
     }
-    hub.upsert_speed(finished);
+
+    fn kind(&self, now: Timestamp) -> Kind {
+        kind_at(&self.scenario, now.duration_since(self.started).try_into().unwrap_or_default())
+    }
+
+    /// Publishes one probe cycle.
+    pub fn tick(&self, now: Timestamp) {
+        publish(&self.hub, now, self.kind(now));
+    }
+
+    /// Switches scenario, or returns false if there's none with this ID.
+    pub fn set_scenario(&mut self, id: &str, now: Timestamp) -> bool {
+        if !scenarios().iter().any(|s| s.id == id) {
+            return false;
+        }
+        self.scenario = id.into();
+        self.started = now;
+        self.hub.update_meta(|m| m.scenario = Some(id.into()));
+        self.tick(now);
+        true
+    }
+
+    /// Starts a speed test, or returns false if one is running.
+    pub fn run_speed(&mut self, now: Timestamp) -> bool {
+        if self.hub.speed_running() {
+            return false;
+        }
+        self.speed = speed_frames(self.kind(now), now).into();
+        self.step_speed();
+        true
+    }
+
+    /// Publishes the next speed test update, if there is one.
+    pub fn step_speed(&mut self) {
+        if let Some(run) = self.speed.pop_front() {
+            self.hub.upsert_speed(run);
+        }
+    }
 }
 
 /// Fills 24 hours of history ending at `now`: one sample per hop per minute, hourly speed runs,
@@ -634,4 +686,44 @@ fn backfill(hub: &Hub, now: Timestamp) {
         .collect();
 
     hub.load_history(samples, speed, incidents);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::SpeedState;
+
+    fn demo(scenario: &str) -> (Hub, Demo, Timestamp) {
+        let (hub, now) = (Hub::new(meta(scenario)), Timestamp::now());
+        (hub.clone(), Demo::new(hub, scenario, now), now)
+    }
+
+    #[test]
+    fn starts_with_a_snapshot_and_a_day_of_history() {
+        let (hub, _, _) = demo("isp_outage");
+        assert_eq!(hub.snapshot().unwrap().verdict.blame.as_deref(), Some("isp"));
+        assert!(hub.incidents().iter().any(|i| i.id == "inc-past-6"));
+        assert_eq!(hub.speed_runs().len(), 24);
+    }
+
+    #[test]
+    fn switches_scenario_and_ignores_unknown_ones() {
+        let (hub, mut demo, now) = demo("healthy");
+        assert!(demo.set_scenario("dns_down", now));
+        assert!(!demo.set_scenario("nope", now));
+        assert_eq!(hub.meta().scenario.as_deref(), Some("dns_down"));
+        assert_eq!(hub.snapshot().unwrap().verdict.blame.as_deref(), Some("dns"));
+    }
+
+    #[test]
+    fn steps_one_speed_test_at_a_time_to_its_result() {
+        let (hub, mut demo, now) = demo("healthy");
+        assert!(demo.run_speed(now));
+        assert!(!demo.run_speed(now));
+        while hub.speed_running() {
+            demo.step_speed();
+        }
+        assert_eq!(hub.speed_runs().iter().filter(|r| r.state == SpeedState::Complete).count(), 25);
+        assert!(demo.run_speed(now + 1.second()));
+    }
 }
