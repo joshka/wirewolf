@@ -1001,6 +1001,19 @@ mod tests {
     }
 
     #[test]
+    fn slow_dns_advice_depends_on_the_other_resolvers() {
+        let mut m = healthy();
+        m.dns = vec![dns_ok("System resolver", true, 453.0), dns_ok("Cloudflare 1.1.1.1", false, 534.0), dns_ok("Google 8.8.8.8", false, 536.0)];
+        let v = diagnose(&hops(&m));
+        assert_eq!((v.blame.as_deref(), v.pattern), (Some("dns"), None));
+        assert!(v.detail.contains("the 2 others tried were no faster (534–536 ms)"), "{}", v.detail);
+        m.dns[1] = dns_ok("Cloudflare 1.1.1.1", false, 12.0);
+        let v = diagnose(&hops(&m));
+        assert!(v.detail.contains("Cloudflare 1.1.1.1 took 12 ms"), "{}", v.detail);
+        assert!(v.fix_hint.unwrap().contains("switch DNS to Cloudflare 1.1.1.1"));
+    }
+
+    #[test]
     fn labels_known_resolvers() {
         let gw = Some(gw());
         assert_eq!(known_resolver("100.100.100.100".parse().unwrap(), gw), Some("Tailscale MagicDNS"));

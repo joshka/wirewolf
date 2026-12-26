@@ -157,9 +157,9 @@ in history from before 1.10. `rtt_p10_ms` to `rtt_p90_ms` are only sent and stor
 
 `Verdict.pattern` (1.12) names the kind of problem when it matches a known one, so a client
 can group incidents and say what still works. `ipv6_broken`/`ipv4_broken`: one address family
-fails to every internet service while the other works. `dns_only`: lookups fail or are slow
-while the internet answers by IP. `wifi_local`: loss or delay starts between the machine and
-the router. `isp_down`: nothing answers past the router. `internet_down`: the provider answers
+fails to every internet service while the other works. `dns_only`: lookups fail
+while the internet answers by IP, or are slow while another resolver is clearly faster.
+`wifi_local`: loss or delay starts between the machine and the router. `isp_down`: nothing answers past the router. `internet_down`: the provider answers
 but no internet service does. `portal`: web requests are intercepted. `congestion`: the
 internet is slow or lossy past the router. `port_link`: the machine's own port or cable.
 It's `null` when healthy and for problems that match none, and a client should treat any

@@ -32,7 +32,7 @@ export const PATTERNS: Record<Pattern, PatternInfo> = {
   },
   dns_only: {
     label: "DNS only",
-    what: "Name lookups fail, the internet answers by IP",
+    what: "Name lookups fail or are slow, the internet answers by IP",
     side: "unsure",
     sideLabel: "Router or provider DNS",
     unseen: "wirewolf can't see where your router sends lookups, so it can't tell the router's DNS from your provider's.",

@@ -7,6 +7,7 @@
 
 use crate::config::Thresholds;
 use crate::explain::{explain, explain_target};
+use crate::lookups::SlowLookups;
 use crate::model::{Confidence, Hop, HopKind, Pattern, Severity, Status, Target, Verdict};
 
 /// Diagnoses a path with the default limits. `hops` must be in path order.
@@ -78,7 +79,7 @@ fn conclude(hops: &[Hop]) -> Verdict {
             headline,
             detail,
             blame: Some(hop.id.clone()),
-            confidence: Confidence::Medium,
+            confidence: SlowLookups::of(hop).map_or(Confidence::Medium, |s| s.confidence()),
             fix_hint,
             method,
             bottom_line: None,
@@ -129,6 +130,8 @@ fn pattern(verdict: &Verdict, hops: &[Hop]) -> Option<Pattern> {
             Some(_) => Pattern::Ipv4Broken,
             None => Pattern::Congestion,
         },
+        // Slow through every resolver isn't a DNS server's fault, so it isn't "DNS only".
+        HopKind::Dns if SlowLookups::of(hop).is_some_and(|s| !s.blames_resolver()) => return None,
         HopKind::Dns => Pattern::DnsOnly,
         HopKind::Web if down => Pattern::Portal,
         HopKind::Web => return None,
@@ -248,6 +251,9 @@ fn explain_degraded(hop: &Hop) -> Explanation {
     }
     if let Some(e) = (hop.kind == HopKind::Internet).then(|| explain_family(hop)).flatten() {
         return e;
+    }
+    if let Some(slow) = SlowLookups::of(hop) {
+        return (s("Slow in name lookups"), slow.detail(), Some(slow.fix_hint()));
     }
     let loss = hop.metrics.loss_pct.unwrap_or(0.0);
     let lossy = loss >= 1.0;

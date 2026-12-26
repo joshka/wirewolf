@@ -151,6 +151,30 @@ wirewolf can't see where your router sends lookups. When the failing resolver is
 the cause might be the router or your provider's DNS behind it, and the dashboard says so
 instead of picking one.
 
+### Name lookups are slow
+
+Names resolve, but slowly, so every new site is slow to start. wirewolf asks public resolvers the
+same question at the same time, and only suggests switching when one of them is clearly faster (at
+most two thirds of the time):
+
+```text
+DEGRADED: Slow in name lookups
+This machine's resolver (192.168.1.1) took 453 ms; Cloudflare 1.1.1.1 took 12 ms.
+Suggested fix: If it stays faster over a few checks, switch DNS to Cloudflare 1.1.1.1 on the router or this machine. You'd lose any ad blocking or private names the current resolver provides.
+```
+
+When they're all slow, the delay is probably shared by every lookup, so switching is unlikely to
+help. wirewolf can't tell a slow connection from a busy machine here, so its confidence is low:
+
+```text
+DEGRADED: Slow in name lookups
+This machine's resolver (192.168.1.1) took 453 ms, and the 3 others tried were no faster (534–536 ms).
+Suggested fix: Check whether this machine is busy, or something on your network is using the whole connection, then check again. Switching resolvers is unlikely to help.
+```
+
+If no other resolver answers, or none is configured in `[[dns.resolvers]]`, it says there's
+nothing to compare with.
+
 ### IPv6 is broken, IPv4 still works
 
 Every internet service answers over IPv4 but none over IPv6. Most sites still load, because
