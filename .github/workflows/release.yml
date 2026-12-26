@@ -6,6 +6,8 @@
 # - Version tags also attach prebuilt binaries (Linux x86_64 and aarch64, macOS arm64 and
 #   x86_64) to the GitHub release, creating it as a draft if it doesn't exist yet, with SLSA
 #   provenance for each archive. `cargo binstall wirewolf` downloads them.
+# - Pre-release tags (v0.3.0-rc.1) rehearse all of that except crates.io, where a version can't
+#   be taken back: they build the binaries and an image, but don't move :latest.
 #
 # Images get an SBOM, SLSA build provenance, and a keyless cosign signature tied to this workflow.
 #
@@ -48,7 +50,7 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') }}
             type=raw,value=main,enable=${{ github.ref == 'refs/heads/main' }}
             type=sha,prefix=sha-,enable=${{ github.ref == 'refs/heads/main' }}
       - id: build
@@ -74,7 +76,7 @@ jobs:
           push-to-registry: true
 
   crates:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -143,8 +145,28 @@ jobs:
           path: crates/wirewolf-web/ui-shadcn/dist
           if-no-files-found: error
 
+  # The release is usually created by hand from the changelog; if the tag got here first, start a
+  # draft so the assets have somewhere to go. One job does it, because the binary builds run in
+  # parallel and could each create a draft.
+  draft:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create a draft release if there is none
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          PRERELEASE: ${{ contains(github.ref_name, '-') }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 \
+            || gh release create "$TAG" --draft --verify-tag --prerelease="$PRERELEASE" \
+              --title "wirewolf ${TAG#v}" --notes "See CHANGELOG.md."
+
   binaries:
-    needs: dashboard
+    needs: [dashboard, draft]
     strategy:
       fail-fast: false
       matrix:
@@ -212,15 +234,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           ARCHIVE: ${{ steps.package.outputs.archive }}
-        # The release is usually created by hand from the changelog; if the tag got here first,
-        # start a draft so the assets have somewhere to go.
-        run: |
-          gh release view "$TAG" >/dev/null 2>&1 \
-            || gh release create "$TAG" --draft --verify-tag --title "wirewolf ${TAG#v}" --notes "See CHANGELOG.md."
-          gh release upload "$TAG" "$ARCHIVE" --clobber
+        run: gh release upload "$TAG" "$ARCHIVE" --clobber
 
+  # Runs even if a build failed (macOS runners can be unavailable), so the archives that were
+  # built still get checksums. Re-running the failed build runs this again and adds the rest.
   checksums:
     needs: binaries
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
