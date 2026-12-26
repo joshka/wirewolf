@@ -1,6 +1,20 @@
-# Builds the Mac app (crates/wirewolf-app, docs/app.md) and keeps the bundle as a workflow
-# artifact. The bundle is unsigned: signing and notarizing need an Apple Developer account, and
-# the workflow has no certificate.
+# Builds the Mac app (crates/wirewolf-app, docs/app.md).
+#
+# - Pull requests and main: test it, and keep an ad hoc signed bundle as a workflow artifact.
+# - Version tags: build it for Apple silicon and Intel, sign it with a Developer ID certificate,
+#   have Apple notarize it, and attach the .dmg to the GitHub release. Without the secrets below,
+#   the .dmg stays a workflow artifact and the job still passes.
+#
+# This is separate from release.yml so that a failure here never holds up the server release.
+#
+# The secrets belong to the `mac-signing` environment, which should only allow `v*` tags, so runs
+# for pull requests and branches can't read them:
+#
+#   APPLE_CERTIFICATE           a Developer ID Application certificate and its key (.p12), base64
+#   APPLE_CERTIFICATE_PASSWORD  the password the .p12 was exported with
+#   APPLE_API_KEY_P8            the text of an App Store Connect team API key (.p8)
+#   APPLE_API_KEY_ID            that key's ID
+#   APPLE_API_ISSUER            the issuer ID shown with it
 name: app
 
 on:
@@ -18,6 +32,7 @@ permissions:
 
 jobs:
   macos:
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -43,3 +58,114 @@ jobs:
           name: Wirewolf-macOS
           path: target/release/bundle/dmg/*.dmg
           if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: macos-latest
+    timeout-minutes: 120 # notarization usually takes minutes, but has no upper limit
+    environment: mac-signing
+    permissions:
+      contents: write # upload the release asset
+      id-token: write # provenance
+      attestations: write
+    env:
+      BUNDLE: target/universal-apple-darwin/release/bundle
+    steps:
+      - name: Check for the signing secrets
+        id: signing
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          missing=()
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER; do
+            [ -n "${!name}" ] || missing+=("$name")
+          done
+          case ${#missing[@]} in
+            0) echo "enabled=true" >> "$GITHUB_OUTPUT" ;;
+            5) echo "::notice::No signing secrets, so the Mac app won't be attached to the release." ;;
+            *) echo "::error::Missing signing secrets: ${missing[*]}"; exit 1 ;;
+          esac
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          lfs: true # the app icons
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: pnpm/action-setup@v6.1.1
+        with:
+          version: 11
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false # nothing a branch build cached goes into a release
+      - run: cargo install tauri-cli --version 3.0.0-alpha.5 --locked
+      # Compiled apart from the bundling, so dependencies' build scripts never see the secrets.
+      - name: Build
+        working-directory: crates/wirewolf-app
+        run: cargo tauri build --ci --no-bundle --target universal-apple-darwin -- --locked
+      - name: Bundle without a certificate
+        if: ${{ !steps.signing.outputs.enabled }}
+        working-directory: crates/wirewolf-app
+        run: cargo tauri bundle --ci --target universal-apple-darwin
+      - name: Bundle, sign, and notarize
+        if: steps.signing.outputs.enabled
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          # Replaces the ad hoc identity in tauri.conf.json. Tauri fails if the certificate is of
+          # another kind, such as Apple Development, which Apple won't notarize.
+          APPLE_SIGNING_IDENTITY: Developer ID Application
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          export APPLE_API_KEY_PATH="$RUNNER_TEMP/notary.p8"
+          trap 'rm -f "$APPLE_API_KEY_PATH"' EXIT
+          (umask 077 && printf '%s\n' "$APPLE_API_KEY_P8" > "$APPLE_API_KEY_PATH")
+          # Tauri signs both, but notarizes and staples only the app, so do the .dmg here.
+          (cd crates/wirewolf-app && cargo tauri bundle --ci --target universal-apple-darwin)
+          dmg=("$BUNDLE"/dmg/*.dmg)
+          xcrun notarytool submit "${dmg[0]}" --wait \
+            --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER"
+          xcrun stapler staple "${dmg[0]}"
+      - name: Check that macOS would open it
+        if: steps.signing.outputs.enabled
+        run: |
+          dmg=("$BUNDLE"/dmg/*.dmg)
+          codesign --verify --deep --strict --verbose=2 "$BUNDLE/macos/Wirewolf.app"
+          xcrun stapler validate "$BUNDLE/macos/Wirewolf.app"
+          xcrun stapler validate "${dmg[0]}"
+          spctl --assess --type execute --verbose=2 "$BUNDLE/macos/Wirewolf.app"
+          spctl --assess --type open --context context:primary-signature --verbose=2 "${dmg[0]}"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: Wirewolf-macOS
+          path: ${{ env.BUNDLE }}/dmg/*.dmg
+          if-no-files-found: error
+      - uses: actions/attest-build-provenance@v4.2.2
+        if: steps.signing.outputs.enabled
+        with:
+          subject-path: ${{ env.BUNDLE }}/dmg/*.dmg
+      # release.yml creates the release if it wasn't made by hand, normally long before this.
+      - name: Attach to the release
+        if: steps.signing.outputs.enabled
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          for _ in {1..20}; do
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release upload "$TAG" "$BUNDLE"/dmg/*.dmg --clobber
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::There is no release for $TAG to attach the Mac app to."
+          exit 1
