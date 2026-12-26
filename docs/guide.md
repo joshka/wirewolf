@@ -317,9 +317,10 @@ state over the API, follows live events, and reconnects when the connection drop
 
 ## Speed tests
 
-wirewolf runs a speed test every hour by default (`speed.interval`; `"0"` turns scheduled tests
+wirewolf runs a speed test about every 6 hours by default (`speed.interval`; `"0"` turns scheduled tests
 off), and on demand from the Speed page, the TUI (`r`), or `POST /api/v1/speed/run`. Only one
-runs at a time.
+runs at a time. The gap between scheduled tests varies by up to a quarter either way, so they
+drift through the day and cover busy and quiet hours alike.
 
 There are two backends, both built in:
 
@@ -333,8 +334,9 @@ line is loaded.
 
 **Data use.** A test moves roughly what your connection can carry in those 20 seconds: about
 1.25 MB for each Mbps of download plus upload. On a 100/20 Mbps line that's about 150 MB a test;
-on gigabit, about 2 GB. Hourly on gigabit adds up to tens of gigabytes a day. If your plan has a
-cap, lengthen `speed.interval` or set it to `"0"`. Each result records the bytes it used.
+on gigabit, about 2 GB. At the default interval that's about 600 MB a day on 100/20 Mbps, or
+8 GB a day on gigabit. If your plan has a cap, lengthen `speed.interval` or set it to `"0"`; for
+more detail on a line without one, shorten it. Each result records the bytes it used.
 
 **Your plan.** Set `speed.plan_down_mbps` and `speed.plan_up_mbps` to the speeds you pay for
 (Settings → Speed tests, or in `wirewolf.toml`). Results then show as a share of the plan ("91% of

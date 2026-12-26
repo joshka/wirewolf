@@ -412,7 +412,7 @@ impl Default for Thresholds {
 
 impl Default for Speed {
     fn default() -> Self {
-        Self { backend: "cloudflare".into(), interval: Dur::secs(60 * 60), server: String::new(), streams: 8, duration: Dur::secs(10), plan_down_mbps: 0.0, plan_up_mbps: 0.0 }
+        Self { backend: "cloudflare".into(), interval: Dur::secs(6 * 60 * 60), server: String::new(), streams: 8, duration: Dur::secs(10), plan_down_mbps: 0.0, plan_up_mbps: 0.0 }
     }
 }
 

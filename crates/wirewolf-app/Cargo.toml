@@ -32,6 +32,6 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 url = "2.5.8"
 window-vibrancy = "0.8.1"
-wirewolf-core = { version = "0.2.0", path = "../wirewolf-core", features = ["demo"] }
-wirewolf-probe = { version = "0.2.0", path = "../wirewolf-probe" }
-wirewolf-web = { version = "0.2.0", path = "../wirewolf-web", features = ["ui-shadcn"] }
+wirewolf-core = { version = "0.3.0-rc.1", path = "../wirewolf-core", features = ["demo"] }
+wirewolf-probe = { version = "0.3.0-rc.1", path = "../wirewolf-probe" }
+wirewolf-web = { version = "0.3.0-rc.1", path = "../wirewolf-web", features = ["ui-shadcn"] }

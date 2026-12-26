@@ -230,8 +230,8 @@ export function SettingsView() {
           <Field ctx={ctx} k="speed.backend" label="Backend">
             <Choice ctx={ctx} k="speed.backend" options={{ cloudflare: "Cloudflare", ookla: "Ookla" }} />
           </Field>
-          <Field ctx={ctx} k="speed.interval" label="Interval" hint="0 turns scheduled tests off">
-            <Text ctx={ctx} k="speed.interval" width="short" placeholder="1h" />
+          <Field ctx={ctx} k="speed.interval" label="Interval" hint="Varies by up to a quarter; 0 turns scheduled tests off">
+            <Text ctx={ctx} k="speed.interval" width="short" placeholder="6h" />
           </Field>
           <Field ctx={ctx} k="speed.server" label="Ookla server" hint="host:port; empty picks the fastest nearby">
             <Text ctx={ctx} k="speed.server" width="medium" placeholder="auto" />
