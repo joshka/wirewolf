@@ -139,13 +139,14 @@ unknown. No server, no history.
 
 ### As a Mac app
 
-```sh
-cargo install tauri-cli --version 3.0.0-alpha.5
-cd crates/wirewolf-app && cargo tauri build
-```
+Download the `.dmg` from the [latest release](https://github.com/joshka/wirewolf/releases/latest)
+and drag Wirewolf to Applications: the dashboard in a native window, a status item in the menu bar,
+and notifications.
 
-Builds `Wirewolf.app` (and a `.dmg`) from a checkout: the dashboard in a native window, a
-status item in the menu bar, and notifications. See [docs/app.md](docs/app.md).
+The app isn't notarized, so macOS blocks it the first time. Open it, close the warning, then click
+Open Anyway in System Settings → Privacy & Security.
+
+[docs/app.md](docs/app.md) has the rest, including how to build it yourself.
 
 <img src="https://github.com/joshka/wirewolf/releases/download/v0.3.0/mac-app.png" width="600" alt="The Mac app: the same dashboard in a native window, showing a healthy network">
 
