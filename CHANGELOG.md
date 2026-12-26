@@ -71,6 +71,7 @@ All notable changes to wirewolf are recorded here. The format is based on
 
 ### Changed
 
+- Building from source needs Rust 1.89 or newer, up from 1.88.
 - Charts have a real clock axis (ticks on :00, :15, midnight, with the date where a day starts),
   a log scale for round trips with ms ticks, a dashed 100 ms limit line, a gap wherever a hop
   stopped answering instead of a line drawn through the outage, each hop's name at the end of

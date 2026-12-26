@@ -72,7 +72,7 @@ cargo install wirewolf
 wirewolf serve
 ```
 
-The published crate includes the built dashboard, so this needs only Rust 1.88 or newer.
+The published crate includes the built dashboard, so this needs only Rust 1.89 or newer.
 Building from a checkout compiles the dashboard too, which takes [Node](https://nodejs.org/)
 and [pnpm](https://pnpm.io/).
 
