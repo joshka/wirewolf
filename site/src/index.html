@@ -4,12 +4,12 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>wirewolf: self-hosted network diagnostics</title>
-    <meta name="description" content="A self-hosted network monitor. It checks your router, ISP, internet hosts, DNS and websites every 30 seconds, and reports the first one that fails." />
+    <meta name="description" content="Find out why your internet is flaky. A self-hosted monitor that checks your router, ISP, DNS and the web every 30 seconds and keeps the results." />
     <link rel="canonical" href="{{origin}}/" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="{{origin}}/" />
     <meta property="og:title" content="wirewolf: self-hosted network diagnostics" />
-    <meta property="og:description" content="A self-hosted network monitor. It checks your router, ISP, internet hosts, DNS and websites every 30 seconds, and reports the first one that fails." />
+    <meta property="og:description" content="Find out why your internet is flaky. A self-hosted monitor that checks your router, ISP, DNS and the web every 30 seconds and keeps the results." />
     <meta property="og:image" content="{{origin}}/og.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -32,7 +32,7 @@
       <div class="wrap hero">
         <h1>Is the network broken, where, and since when?</h1>
         <div>
-          <p class="lead">wirewolf runs on a machine in your home. Every 30 seconds it checks your router, ISP, internet hosts, DNS and websites, and reports the first one that fails.</p>
+          <p class="lead">Self-hosted, for flaky home internet. It checks your router, ISP, DNS and the web every 30 seconds, and records what failed and when.</p>
           <div class="actions">
             <a class="button" id="open-demo" href="/demo/?scenario=wifi_loss">Open the demo</a>
             <a href="#install">Install</a>
@@ -52,8 +52,8 @@
       <section>
         <div class="wrap">
           <div class="intro">
-            <h2>Incidents</h2>
-            <p class="muted">Two bad checks in a row open an incident, dated from the first. You can copy a text report for your ISP with the start, the end, and each hop’s result at the worst point.</p>
+            <h2>What your connection did, and when</h2>
+            <p class="muted">wirewolf records latency and packet loss for each hop. Every sample is kept for 62 days, hourly summaries for two years, and daily summaries for good. Two bad checks in a row open an incident.</p>
           </div>
           <h3>24 hours of demo data <span class="muted" style="font-weight: 400">round-trip time per hop, incidents shaded</span></h3>
           <svg class="day" id="day" role="img" aria-label="24 hours of round-trip times per hop, with six incidents marked. They are listed below."></svg>
@@ -63,9 +63,21 @@
 
       <section>
         <div class="wrap three">
-          <div><h3>Speed tests</h3><p>Scheduled or on demand, against Cloudflare or Ookla servers, with a bufferbloat grade.</p></div>
-          <div><h3>Your own targets</h3><p>Add other devices, such as a NAS or Pi-hole, checked by TCP, HTTPS, ping or DNS.</p></div>
+          <div><h3>Reports for your ISP</h3><p>The last 7 or 30 days of outages, downtime and speed tests, split into your ISP’s side and yours. Print it or copy it as text.</p></div>
+          <div><h3>Speed tests</h3><p>About every six hours or on demand, against Cloudflare or Ookla servers. Enter your plan’s speeds to compare them.</p></div>
           <div><h3>Opens during an ISP outage</h3><p>wirewolf serves the dashboard itself, and it loads nothing from a CDN.</p></div>
+        </div>
+      </section>
+
+      <section>
+        <div class="wrap">
+          <h2>Compared with other tools</h2>
+          <dl class="compare">
+            <div><dt><a href="https://github.com/louislam/uptime-kuma">Uptime Kuma</a></dt><dd>Tells you whether your sites and services are up, with status pages and over 90 kinds of notification.</dd><dd>wirewolf checks the connection itself, and says which part of it failed. If you run a homelab, you may want both.</dd></div>
+            <div><dt><a href="https://github.com/alexjustesen/speedtest-tracker">Speedtest Tracker</a></dt><dd>Runs scheduled Ookla speed tests and charts the results.</dd><dd>wirewolf runs speed tests too, and checks the connection every 30 seconds between them.</dd></div>
+            <div><dt><a href="https://oss.oetiker.ch/smokeping/">SmokePing</a></dt><dd>Graphs latency and packet loss in detail, for the targets you configure.</dd><dd>wirewolf works out the path without a config file, and turns bad spells into a list of incidents.</dd></div>
+            <div><dt><a href="https://www.pingplotter.com/">PingPlotter</a></dt><dd>Graphs every router between your computer and a site, in a Windows or Mac app.</dd><dd>wirewolf runs on a home server and shows six steps instead of every router.</dd></div>
+          </dl>
         </div>
       </section>
 
@@ -73,15 +85,14 @@
         <div class="wrap install">
           <div>
             <h2>Install</h2>
-            <p class="muted">On Linux, use Docker or Cargo. On a Mac, use Cargo. The <a href="{{repo}}/blob/main/docs/deploy.md">deployment guide</a> explains the Docker options.</p>
+            <p class="muted">On a Linux server or NAS, use Docker with <a href="{{repo}}/blob/main/compose.yaml">compose.yaml</a>. The <a href="{{repo}}/blob/main/docs/deploy.md">deployment guide</a> covers its options, sign-in and reverse proxies.</p>
             <p class="muted">It measures from the machine it runs on, so a wired server won’t notice a Wi-Fi problem.</p>
           </div>
           <div class="code">
-            <pre tabindex="0">docker run -d --name wirewolf --restart unless-stopped \
-  --network host --cap-drop ALL --cap-add NET_RAW \
-  --read-only --security-opt no-new-privileges \
-  -v wirewolf:/data ghcr.io/joshka/wirewolf</pre>
-            <p>Then open <code>http://&lt;host&gt;:7465</code>. With Cargo: <code>cargo install wirewolf</code>, then <code>wirewolf serve</code>.</p>
+            <pre tabindex="0">curl -LO https://github.com/joshka/wirewolf/raw/main/compose.yaml
+docker compose up -d</pre>
+            <p>Then open <code>http://&lt;host&gt;:7465</code>.</p>
+            <p>On a Mac, or without Docker: <code>cargo install wirewolf</code>, then <code>wirewolf serve</code>.</p>
           </div>
         </div>
       </section>

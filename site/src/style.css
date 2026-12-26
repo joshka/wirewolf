@@ -89,6 +89,11 @@ section + section { border-top: 1px solid var(--line) }
 
 .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px }
 .three p { margin-top: 6px; color: var(--muted); font-size: 15px }
+.compare { margin: 28px 0 0; border-top: 1px solid var(--line) }
+.compare > div { display: grid; grid-template-columns: 180px minmax(0, 1fr) minmax(0, 1fr); gap: 8px 40px; padding-block: 18px; border-bottom: 1px solid var(--line) }
+.compare dt { font-weight: 600 }
+.compare dd { margin: 0; font-size: 15px }
+.compare dt + dd { color: var(--muted) }
 .install { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 56px; align-items: center }
 .install .muted + .muted,
 .install h2 + p { margin-top: 12px }
@@ -114,6 +119,7 @@ footer p { margin-right: auto }
   .path .skip::before { background: var(--line) }
   .verdict, .intro, .three, .install { grid-template-columns: minmax(0, 1fr); gap: 24px }
   .verdict { margin-top: 16px; min-height: 0 }
+  .compare > div { grid-template-columns: minmax(0, 1fr) }
   .log a { grid-template-columns: 84px minmax(0, 1fr) 70px }
   .log span:not(:last-child) { display: none }
 }
