@@ -27,6 +27,12 @@ All notable changes to wirewolf are recorded here. The format is based on
 - The connection report opens with "What kept going wrong", and counts partial outages
   (such as IPv6 broken) apart from full ones instead of leaving their time out.
 - An `ipv6_broken` demo scenario.
+- History goes back further: 7, 30, and 90 day ranges. wirewolf now keeps every sample for 62
+  days, hourly summaries for two years, and daily summaries for good, each adjustable under
+  Settings. Samples from around each incident are kept as long as the hourly summaries.
+- Each hop's page shades the spread of its pings behind the median, so jitter that an average
+  hides shows as a widening band. `probe.spread = "graded"` keeps more detail (API 1.10).
+- A `wifi_jitter` demo scenario.
 - A Mac app (`crates/wirewolf-app`, built with `cargo tauri build`): the server and dashboard
   in a native window, with a menu bar and shortcuts (⌘1–⌘5 for the pages, ⌘T runs a speed test,
   ⇧⌘C copies the brief), a status item that turns amber or red with the verdict, a Dock badge
@@ -73,7 +79,7 @@ All notable changes to wirewolf are recorded here. The format is based on
 - The Now page shows the last hour of every hop on one chart, with the blamed hop bold and
   incidents shaded, in place of a sparkline per path row. It links to History on the same
   window. The dashboard keeps an hour of live samples instead of 15 minutes.
-- History is the investigation tool: range presets from 15 minutes to 2 days, drag on a chart
+- History is the investigation tool: range presets from 15 minutes up, drag on a chart
   to zoom (with ← → to pan and Esc or "Back to live" to return), avg/p95/max per bucket, log
   or linear, one crosshair shared by the round-trip, loss, speed and events charts, a stats
   table under the round-trip chart (last, avg, p95, worst, loss per hop) that is also the
