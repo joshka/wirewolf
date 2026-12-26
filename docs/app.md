@@ -65,7 +65,8 @@ The window follows it, so the sidebar's translucency and the system dialogs matc
 
 **Copy Brief for AI** copies the same prompt and brief as the dashboard's "Ask an AI" button,
 with public addresses redacted, ready to paste into an assistant. **Launch at Login** registers
-the app with macOS so it starts, hidden to the status item, when you sign in.
+the app with macOS so it starts when you sign in, with the status item showing and the window
+closed. It is off until you turn it on, here or under Settings → Mac app.
 
 CSV exports, and the brief when you download it from the dashboard, are saved to Downloads
 (numbered if the name is taken) and shown in the Finder. Links to other sites open in your
@@ -97,7 +98,7 @@ the app, so Settings shows them but can't change them. Everything else in the
 app is closed.
 
 To remove the app, delete `Wirewolf.app`, that directory, and, if Launch at Login was on,
-`~/Library/LaunchAgents/net.joshka.wirewolf.plist`.
+`~/Library/LaunchAgents/Wirewolf.plist`.
 
 ## Differences from `wirewolf serve`
 

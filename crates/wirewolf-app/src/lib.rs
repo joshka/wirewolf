@@ -23,7 +23,9 @@ use std::path::PathBuf;
 
 use tauri::webview::{DownloadEvent, NewWindowResponse};
 use tauri::{AppHandle, Manager, RunEvent, TitleBarStyle, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_notification::NotificationExt;
+use tauri_plugin_window_state::StateFlags;
 
 /// The label of the dashboard window.
 pub const WINDOW: &str = "main";
@@ -32,13 +34,18 @@ pub const WINDOW: &str = "main";
 pub const DOCS_URL: &str = "https://github.com/joshka/wirewolf/blob/main/docs/guide.md";
 pub const ISSUES_URL: &str = "https://github.com/joshka/wirewolf/issues/new";
 
-/// Command line options: `--demo` and `--scenario <id>`.
+/// What Launch at Login passes, so signing in doesn't open the window.
+const HIDDEN: &str = "--hidden";
+
+/// Command line options: `--demo`, `--scenario <id>`, and `--hidden`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Options {
     /// Serve scripted demo data instead of probing the network.
     pub demo: bool,
     /// The demo scenario to start with (`healthy` by default).
     pub scenario: Option<String>,
+    /// Start without showing the window; the status item and the Dock icon open it.
+    pub hidden: bool,
 }
 
 impl Options {
@@ -48,11 +55,12 @@ impl Options {
         while let Some(arg) = args.next() {
             match arg.as_str() {
                 "--demo" => options.demo = true,
+                HIDDEN => options.hidden = true,
                 "--scenario" => options.scenario = Some(args.next().ok_or_else(|| anyhow::anyhow!("--scenario needs a value"))?),
                 s if s.starts_with("--scenario=") => options.scenario = Some(s["--scenario=".len()..].to_string()),
                 // macOS passes `-psn_...` to apps opened from the Finder on older systems.
                 s if s.starts_with("-psn_") => {}
-                other => anyhow::bail!("unknown argument {other:?} (the app takes --demo and --scenario <id>)"),
+                other => anyhow::bail!("unknown argument {other:?} (the app takes --demo, --scenario <id>, and --hidden)"),
             }
         }
         if options.scenario.is_some() && !options.demo {
@@ -68,11 +76,12 @@ pub fn run() -> anyhow::Result<()> {
         .runtime(tauri_runtime_wry::Wry::default())
         // A second launch (double-clicking the app again) brings the running window forward.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show(app)))
-        .plugin(tauri_plugin_window_state::Builder::new().build())
+        // Not whether it was visible: restoring that would show the window at login.
+        .plugin(tauri_plugin_window_state::Builder::new().with_state_flags(StateFlags::all() - StateFlags::VISIBLE).build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
-        .invoke_handler(tauri::generate_handler![set_theme])
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![HIDDEN])))
+        .invoke_handler(tauri::generate_handler![set_theme, launch_at_login, set_launch_at_login])
         .setup(move |app| {
             let data = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data)?;
@@ -83,6 +92,7 @@ pub fn run() -> anyhow::Result<()> {
             let downloads = app.path().download_dir().ok();
             let window = WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::External(started.url.clone()))
                 .title("Wirewolf")
+                .visible(!options.hidden)
                 .inner_size(1180.0, 760.0)
                 .min_inner_size(800.0, 560.0)
                 // The traffic lights sit over the sidebar, which leaves room for them (App.tsx).
@@ -190,6 +200,17 @@ fn set_theme(window: tauri::Window, theme: Option<String>) -> Result<(), String>
     window.set_theme(theme).map_err(|e| e.to_string())
 }
 
+/// Whether the app starts when the user signs in, for the dashboard's Settings.
+#[tauri::command]
+fn launch_at_login(app: AppHandle) -> Result<bool, String> {
+    app.autostart().is_enabled().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_launch_at_login(app: AppHandle, on: bool) -> Result<(), String> {
+    menu::set_launch_at_login(&app, on).map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -201,9 +222,10 @@ mod tests {
     #[test]
     fn options() {
         assert_eq!(parse(&[]).unwrap(), Options::default());
-        assert_eq!(parse(&["--demo"]).unwrap(), Options { demo: true, scenario: None });
-        assert_eq!(parse(&["--demo", "--scenario", "outage"]).unwrap(), Options { demo: true, scenario: Some("outage".into()) });
+        assert_eq!(parse(&["--demo"]).unwrap(), Options { demo: true, ..Default::default() });
+        assert_eq!(parse(&["--demo", "--scenario", "outage"]).unwrap(), Options { demo: true, scenario: Some("outage".into()), hidden: false });
         assert_eq!(parse(&["--demo", "--scenario=outage"]).unwrap().scenario.as_deref(), Some("outage"));
+        assert_eq!(parse(&["--hidden"]).unwrap(), Options { hidden: true, ..Default::default() });
         assert_eq!(parse(&["-psn_0_1"]).unwrap(), Options::default());
         assert!(parse(&["--scenario", "outage"]).is_err());
         assert!(parse(&["--demo", "--scenario"]).is_err());
