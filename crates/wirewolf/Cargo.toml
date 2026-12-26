@@ -16,7 +16,7 @@ bin-dir = "{ name }-v{ version }-{ target }/{ bin }{ binary-ext }"
 
 [dependencies]
 anyhow = "1.0.104"
-wirewolf-cli = { version = "0.3.0", path = "../wirewolf-cli" }
+wirewolf-cli = { version = "0.3.1", path = "../wirewolf-cli" }
 
 [features]
 ui-shadcn = ["wirewolf-cli/ui-shadcn"]

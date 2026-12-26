@@ -8,18 +8,18 @@ members = ["crates/*"]
 default-members = ["crates/wirewolf", "crates/wirewolf-cli", "crates/wirewolf-core", "crates/wirewolf-probe", "crates/wirewolf-tui", "crates/wirewolf-web"]
 
 [workspace.package]
-version = "0.3.0"
+version = "0.3.1"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/joshka/wirewolf"
 rust-version = "1.100"
 
 [workspace.dependencies]
-wirewolf-core = { path = "crates/wirewolf-core", version = "0.3.0" }
-wirewolf-probe = { path = "crates/wirewolf-probe", version = "0.3.0" }
-wirewolf-web = { path = "crates/wirewolf-web", version = "0.3.0" }
-wirewolf-tui = { path = "crates/wirewolf-tui", version = "0.3.0" }
-wirewolf-cli = { path = "crates/wirewolf-cli", version = "0.3.0" }
+wirewolf-core = { path = "crates/wirewolf-core", version = "0.3.1" }
+wirewolf-probe = { path = "crates/wirewolf-probe", version = "0.3.1" }
+wirewolf-web = { path = "crates/wirewolf-web", version = "0.3.1" }
+wirewolf-tui = { path = "crates/wirewolf-tui", version = "0.3.1" }
+wirewolf-cli = { path = "crates/wirewolf-cli", version = "0.3.1" }
 
 # The website's demo (docs/website.md), downloaded by every visitor: small beats fast.
 [profile.wasm]
