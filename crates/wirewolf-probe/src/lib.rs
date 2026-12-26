@@ -19,6 +19,7 @@ use wirewolf_core::{Command, Hub};
 
 pub mod assess;
 pub mod icmp;
+pub mod local_network;
 pub mod measure;
 pub mod notify;
 pub mod ports;

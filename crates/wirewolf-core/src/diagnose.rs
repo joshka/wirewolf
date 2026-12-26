@@ -282,6 +282,15 @@ fn explain_degraded(hop: &Hop) -> Explanation {
     }
 }
 
+/// What a target's detail says when macOS keeps wirewolf off the local network. The target itself
+/// may be fine, so the verdict mustn't blame it.
+pub const LOCAL_NETWORK_BLOCKED: &str = "macOS is blocking access to the local network";
+
+/// Whether a target failed only because of [`LOCAL_NETWORK_BLOCKED`].
+pub(crate) fn blocked(target: &Target) -> bool {
+    target.status == Status::Fail && target.detail.contains(LOCAL_NETWORK_BLOCKED)
+}
+
 /// Folds user targets into a verdict. A failing `critical` target degrades an otherwise healthy
 /// verdict and is blamed by its id. A broken path stays the headline, since it explains the
 /// target too.
@@ -314,6 +323,12 @@ pub fn with_targets(verdict: Verdict, targets: &[Target]) -> Verdict {
         held_cycles: None,
         pattern: None,
     };
+    if blocked(target) {
+        verdict.headline = format!("macOS is blocking access to {}{more}", target.name);
+        verdict.detail = format!("The path to the internet is fine, but macOS won't let wirewolf connect to devices on your local network, so it can't tell whether {} is working.", target.name);
+        verdict.confidence = Confidence::High;
+        verdict.fix_hint = Some("Open System Settings → Privacy & Security → Local Network and turn on the app wirewolf runs in.".into());
+    }
     explain_target(&mut verdict, target);
     verdict
 }
@@ -605,6 +620,17 @@ mod target_tests {
         assert_eq!(v.headline, "Printer is slow");
         assert_eq!(v.steps.last().map(|s| s.hop.as_str()), Some("target:printer"));
         assert!(v.bottom_line.as_deref().unwrap_or_default().contains("Printer itself"));
+    }
+
+    #[test]
+    fn a_target_macos_blocks_is_not_blamed() {
+        let nas = Target { detail: format!("TCP :445 to 192.0.2.5: {LOCAL_NETWORK_BLOCKED}"), ..target("NAS", true, Status::Fail) };
+        let v = with_targets(healthy(), &[nas]);
+        assert_eq!((v.severity, v.confidence), (Severity::Degraded, Confidence::High));
+        assert_eq!(v.headline, "macOS is blocking access to NAS");
+        assert!(v.fix_hint.as_deref().unwrap_or_default().contains("Local Network"));
+        let said = format!("{:?} {:?} {:?}", v.bottom_line, v.confidence_reason, v.steps);
+        assert!(!said.contains("NAS itself"), "{said}");
     }
 
     #[test]

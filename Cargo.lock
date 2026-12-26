@@ -7958,7 +7958,9 @@ name = "wirewolf-probe"
 version = "0.3.0-rc.1"
 dependencies = [
  "anyhow",
+ "block2",
  "bytes",
+ "dispatch2",
  "fastrand",
  "futures-util",
  "hickory-resolver",

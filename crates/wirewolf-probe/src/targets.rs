@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use tokio::net::TcpStream;
 use wirewolf_core::config::{Limits, UserTarget, redact_url};
+use wirewolf_core::diagnose::LOCAL_NETWORK_BLOCKED;
 use wirewolf_core::model::{Status, Target};
 
 use crate::assess::{loss, median, sanitize};
@@ -43,6 +44,19 @@ impl Probe {
             Self::Ping { .. } => "ping",
             Self::Dns { .. } => "dns",
         }
+    }
+
+    /// The host and port it connects to. A ping has no port, so any will do.
+    fn endpoint(&self) -> Option<(String, u16)> {
+        Some(match self {
+            Self::Tcp { host, port } => (host.clone(), *port),
+            Self::Dns { server, port } => (server.clone(), *port),
+            Self::Ping { host } => (host.clone(), 80),
+            Self::Http { url, .. } => {
+                let url = reqwest::Url::parse(url).ok()?;
+                (url.host_str()?.trim_start_matches('[').trim_end_matches(']').to_owned(), url.port_or_known_default()?)
+            }
+        })
     }
 }
 
@@ -108,7 +122,31 @@ pub struct Clients<'a> {
     pub dns_query: &'a str,
 }
 
+/// Probes a target. If nothing answered because macOS blocks the local network, the error says so.
 pub async fn probe(spec: &Spec, c: &Clients<'_>) -> Outcome {
+    let mut outcome = attempt(spec, c).await;
+    let error = match &mut outcome {
+        Outcome::Attempts { rtts, error, .. } if rtts.iter().all(Option::is_none) => error.get_or_insert_default(),
+        Outcome::Http(Err(e)) | Outcome::Dns(Err(e)) => e,
+        _ => return outcome,
+    };
+    if let Some((host, port)) = spec.probe.endpoint()
+        && tokio::task::spawn_blocking(move || crate::local_network::denied(&host, port) || (is_mdns(&host) && crate::local_network::denied(MDNS, 5353))).await.unwrap_or(false)
+    {
+        *error = LOCAL_NETWORK_BLOCKED.into();
+    }
+    outcome
+}
+
+/// The multicast address `.local` names are looked up on. That lookup needs Local Network access
+/// too, so when it's blocked the name never gets as far as an address to ask about.
+const MDNS: &str = "224.0.0.251";
+
+fn is_mdns(host: &str) -> bool {
+    host.trim_end_matches('.').to_ascii_lowercase().ends_with(".local")
+}
+
+async fn attempt(spec: &Spec, c: &Clients<'_>) -> Outcome {
     match &spec.probe {
         Probe::Tcp { host, port } => match resolve(host, *port).await {
             Ok(addr) => tcp_attempts(addr, &format!("TCP :{port}")).await,
@@ -276,6 +314,15 @@ mod tests {
 
     fn t(name: &str, check: &str) -> UserTarget {
         UserTarget { name: name.into(), check: check.into(), critical: false, verify_tls: true }
+    }
+
+    #[test]
+    fn endpoints_for_the_local_network_check() {
+        let endpoint = |check| parse(check, true).unwrap().endpoint().unwrap();
+        assert_eq!(endpoint("tcp://nas.local:445"), ("nas.local".into(), 445));
+        assert_eq!(endpoint("https://[2001:db8::5]/x"), ("2001:db8::5".into(), 443));
+        assert_eq!(endpoint("ping://192.0.2.5"), ("192.0.2.5".into(), 80));
+        assert!(is_mdns("NAS.local.") && !is_mdns("nas.example.com"));
     }
 
     #[test]

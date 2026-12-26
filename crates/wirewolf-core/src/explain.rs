@@ -7,6 +7,7 @@
 //! is collateral, and a hop that passed despite a number over its limit is excused.
 
 use crate::config::{Limits, Thresholds};
+use crate::diagnose::blocked;
 use crate::model::{Confidence, Hop, HopKind, Pattern, Severity, Status, Step, StepRole, Target, Verdict};
 
 /// Fills the explanation fields of a path verdict.
@@ -38,6 +39,7 @@ pub fn explain_target(verdict: &mut Verdict, target: &Target) {
         s.means = format!("{} The path is fine, so this isn't why {} fails.", s.means, target.name);
     }
     let failed = target.status == Status::Fail;
+    let blocked = blocked(target);
     verdict.steps.push(Step {
         hop: target.id.clone(),
         status: target.status,
@@ -47,12 +49,19 @@ pub fn explain_target(verdict: &mut Verdict, target: &Target) {
         did: format!("Checked it the way the config says ({})", target.kind),
         saw: sentence(&target.detail),
         limit: (!failed).then(|| "slower or lossier than the target limits".into()),
-        means: if failed {
+        means: if blocked {
+            format!("wirewolf isn't allowed to reach {}, so this says nothing about whether it works. Because it's marked critical, that degrades the verdict.", target.name)
+        } else if failed {
             format!("{} itself isn't answering. Because it's marked critical, that degrades the verdict.", target.name)
         } else {
             format!("{} answers, but poorly. Because it's marked critical, that degrades the verdict.", target.name)
         },
     });
+    if blocked {
+        verdict.bottom_line = Some(format!("Your internet connection is fine. macOS is stopping wirewolf from checking {}, which may be working normally.", target.name));
+        verdict.confidence_reason = Some("High. macOS itself reports that it blocked the connection.".into());
+        return;
+    }
     verdict.bottom_line = Some(format!("Your internet connection is fine; the problem is {} itself, not the network path to it.", target.name));
     verdict.confidence_reason = Some(format!("Medium. Every path check passes, so the fault is local to {}; wirewolf can't see inside it.", target.name));
 }
