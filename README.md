@@ -139,9 +139,14 @@ unknown. No server, no history.
 
 ### As a Mac app
 
-Download the `.dmg` from the [latest release](https://github.com/joshka/wirewolf/releases/latest)
-and drag Wirewolf to Applications: the dashboard in a native window, a status item in the menu bar,
-and notifications.
+The dashboard in a native window, with a status item in the menu bar and notifications:
+
+```sh
+brew install --cask joshka/tap/wirewolf-app
+```
+
+Or download the `.dmg` from the [latest release](https://github.com/joshka/wirewolf/releases/latest)
+and drag Wirewolf to Applications.
 
 The app isn't notarized, so macOS blocks it the first time. Open it, close the warning, then click
 Open Anyway in System Settings → Privacy & Security.

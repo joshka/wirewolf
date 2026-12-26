@@ -12,7 +12,13 @@ anywhere, see [Deploying](deploy.md).
 
 ## Installing
 
-Download the `.dmg` from the [latest release](https://github.com/joshka/wirewolf/releases/latest),
+With [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask joshka/tap/wirewolf-app
+```
+
+Or download the `.dmg` from the [latest release](https://github.com/joshka/wirewolf/releases/latest),
 open it, and drag Wirewolf to Applications. It runs on Apple silicon and Intel Macs with macOS 12 or
 later.
 
@@ -126,7 +132,8 @@ the app, so Settings shows them but can't change them. Everything else in the
 app is closed.
 
 To remove the app, delete `Wirewolf.app`, that directory, and, if Launch at Login was on,
-`~/Library/LaunchAgents/Wirewolf.plist`.
+`~/Library/LaunchAgents/Wirewolf.plist`. If you installed it with Homebrew,
+`brew uninstall --cask --zap wirewolf-app` does all of that, including deleting the history.
 
 ## Differences from `wirewolf serve`
 

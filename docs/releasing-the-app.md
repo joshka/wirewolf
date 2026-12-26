@@ -20,6 +20,9 @@ Developer account. The server release doesn't wait for any of this.
      target/universal-apple-darwin/release/bundle/dmg/Wirewolf_<version>_universal.dmg{,.sha256}
    ```
 
+   That is the last step. [joshka/homebrew-tap](https://github.com/joshka/homebrew-tap) looks for a
+   new `.dmg` every hour and updates the `wirewolf-app` cask itself.
+
 ## The certificate
 
 The certificate is called `qwertty-term release signing`: it is the one that signs the maintainer's

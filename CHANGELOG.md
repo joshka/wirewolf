@@ -6,6 +6,10 @@ All notable changes to wirewolf are recorded here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- Install the Mac app with Homebrew: `brew install --cask joshka/tap/wirewolf-app`.
+
 ## [0.3.1] - 2026-12-26
 
 ### Fixed
