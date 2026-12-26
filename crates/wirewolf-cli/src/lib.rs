@@ -201,7 +201,7 @@ fn init_logging() -> (Arc<Logs>, bool) {
     let (filter, handle) = reload::Layer::new(EnvFilter::new(&start));
     // Plain text when stderr is a file, a pipe, or the journal, or when NO_COLOR asks for it.
     let ansi = std::io::stderr().is_terminal() && std::env::var_os("NO_COLOR").is_none();
-    tracing_subscriber::registry().with(filter).with(tracing_subscriber::fmt::layer().with_ansi(ansi)).with(logs.layer()).init();
+    tracing_subscriber::registry().with(filter).with(tracing_subscriber::fmt::layer().with_writer(std::io::stderr).with_ansi(ansi)).with(logs.layer()).init();
     logs.set_reloader(&start, move |f| handle.reload(EnvFilter::try_new(f).map_err(|e| e.to_string())?).map_err(|e| e.to_string()));
     (logs, rust_log.is_some())
 }
