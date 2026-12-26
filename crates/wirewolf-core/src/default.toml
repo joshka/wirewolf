@@ -140,8 +140,9 @@ close_after = 2
 [speed]
 # "cloudflare" or "ookla" (speedtest.net servers). WIREWOLF_SPEED_BACKEND, --speed-backend.
 backend = "cloudflare"
-# Time between scheduled tests; "0" turns them off. WIREWOLF_SPEED_INTERVAL, --speed-interval.
-interval = "1h"
+# Time between scheduled tests; "0" turns them off. Each test moves about 1.25 MB per Mbps of
+# download plus upload (about 2 GB on gigabit). WIREWOLF_SPEED_INTERVAL, --speed-interval.
+interval = "6h"
 # Ookla only: always use this speedtest.net server ("host:port"). Empty picks the fastest of the
 # nearest few.
 server = ""
