@@ -1,8 +1,9 @@
 # Website
 
 The website is a home page and the dashboard running on scripted data at `/demo/`, so people can
-try wirewolf without installing it. It is static files: no server runs, and nothing a visitor does
-leaves their browser.
+try wirewolf without installing it. It is static files: no server runs, and the demo stays in the
+visitor's browser. Cloudflare adds its [Web Analytics](https://developers.cloudflare.com/web-analytics/)
+script to count visits.
 
 ## How the demo runs without a server
 
