@@ -14,7 +14,7 @@
 # us; Renovate (.github/renovate.json) proposes digest updates.
 
 # The dashboard is built with Node here; the final image has no Node.
-FROM --platform=$BUILDPLATFORM node:26-bookworm-slim@sha256:28147155d47dc31abe0a46e0d12b59b2fb3d0a2dcc5dc65fce76a074180b16fe AS ui
+FROM --platform=$BUILDPLATFORM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS ui
 WORKDIR /ui
 RUN npm install -g pnpm@11.11.0
 COPY crates/wirewolf-web/ui-shadcn/package.json crates/wirewolf-web/ui-shadcn/pnpm-lock.yaml crates/wirewolf-web/ui-shadcn/pnpm-workspace.yaml ./
