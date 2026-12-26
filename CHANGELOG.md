@@ -15,6 +15,8 @@ All notable changes to wirewolf are recorded here. The format is based on
 - Server logs no longer carry colour codes when stderr isn't a terminal (a file, a pipe, or
   the systemd journal), or when `NO_COLOR` is set.
 - On a phone, each line of the verdict's status line started with a stray dot.
+- The Mac app ran every menu command twice, so Launch at Login turned itself straight back off
+  and an export was saved twice.
 
 ### Added
 
