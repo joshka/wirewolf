@@ -317,9 +317,10 @@ state over the API, follows live events, and reconnects when the connection drop
 
 ## Speed tests
 
-wirewolf runs a speed test every 6 hours by default (`speed.interval`; `"0"` turns scheduled tests
+wirewolf runs a speed test about every 6 hours by default (`speed.interval`; `"0"` turns scheduled tests
 off), and on demand from the Speed page, the TUI (`r`), or `POST /api/v1/speed/run`. Only one
-runs at a time.
+runs at a time. The gap between scheduled tests varies by up to a quarter either way, so they
+drift through the day and cover busy and quiet hours alike.
 
 There are two backends, both built in:
 

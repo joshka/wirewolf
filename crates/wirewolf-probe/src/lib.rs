@@ -134,13 +134,20 @@ fn probe_ticker(config: &Config) -> tokio::time::Interval {
     ticker
 }
 
-fn speed_ticker_for(hub: &Hub, config: &Config) -> Option<tokio::time::Interval> {
+/// `every`, give or take a quarter. A fixed interval would test at the same times each day and
+/// could always miss the evening peak; this lets the times drift across the whole day.
+fn jittered(every: Duration) -> Duration {
+    every.mul_f64(0.75 + fastrand::f64() * 0.5)
+}
+
+/// When the next scheduled speed test is due, or `None` if they're off.
+fn next_speed_test(hub: &Hub, config: &Config) -> Option<tokio::time::Instant> {
     let every = Some(config.speed.interval.0).filter(|d| !d.is_zero())?;
     // First scheduled run after one interval, unless the history says one is overdue.
     let last = hub.speed_runs().first().map(|r| r.started);
     let since = last.map(|t| Timestamp::now().duration_since(t).unsigned_abs()).unwrap_or(Duration::MAX);
-    let first = every.saturating_sub(since).max(Duration::from_secs(60));
-    Some(tokio::time::interval_at(tokio::time::Instant::now() + first, every))
+    let first = jittered(every).saturating_sub(since).max(Duration::from_secs(60));
+    Some(tokio::time::Instant::now() + first)
 }
 
 /// Probes forever, publishing into the hub.
@@ -166,7 +173,7 @@ pub async fn run(hub: Hub, mut config: Arc<Config>) {
     }
     tokio::spawn(notify::run(hub.clone()));
     let mut ticker = probe_ticker(&config);
-    let mut speed_ticker = speed_ticker_for(&hub, &config);
+    let mut speed_due = next_speed_test(&hub, &config);
     let mut upstream_fault = false;
     // Logged when they change, not every cycle: a fault that lasts an hour is two lines.
     let mut last_verdict: Option<(Severity, String)> = None;
@@ -226,8 +233,9 @@ pub async fn run(hub: Hub, mut config: Arc<Config>) {
                 }
                 hub.publish_snapshot(Snapshot { at, verdict, hops, open_incident: None, targets });
             }
-            _ = async { speed_ticker.as_mut().unwrap().tick().await }, if speed_ticker.is_some() => {
+            _ = async { tokio::time::sleep_until(speed_due.unwrap()).await }, if speed_due.is_some() => {
                 start_speed(&hub, &config, None);
+                speed_due = Some(tokio::time::Instant::now() + jittered(config.speed.interval.0));
             }
             Some(command) = commands.recv() => match command {
                 Command::RunSpeedTest(backend) => start_speed(&hub, &config, backend.as_deref()),
@@ -241,7 +249,7 @@ pub async fn run(hub: Hub, mut config: Arc<Config>) {
                             ticker = probe_ticker(&new);
                         }
                         if new.speed.interval != config.speed.interval {
-                            speed_ticker = speed_ticker_for(&hub, &new);
+                            speed_due = next_speed_test(&hub, &new);
                         }
                         prober = p;
                         config = new;
@@ -260,7 +268,7 @@ fn log_settings(config: &Config) {
         jiff::SignedDuration::try_from(config.probe.interval.0).unwrap_or_default(),
         config.targets.len(),
         config.web.sites.len(),
-        if config.speed.interval.0.is_zero() { "off".to_owned() } else { format!("{} every {:#}", config.speed.backend, jiff::SignedDuration::try_from(config.speed.interval.0).unwrap_or_default()) },
+        if config.speed.interval.0.is_zero() { "off".to_owned() } else { format!("{} about every {:#}", config.speed.backend, jiff::SignedDuration::try_from(config.speed.interval.0).unwrap_or_default()) },
         if config.storage.db.as_os_str().is_empty() { "in memory".to_owned() } else { config.storage.db.display().to_string() },
         config.storage.retention,
         config.storage.hourly_retention,
@@ -277,4 +285,17 @@ fn start_speed(hub: &Hub, config: &Config, backend: Option<&str>) {
     let server = Some(config.speed.server.clone()).filter(|s| !s.is_empty());
     tracing::info!("starting {} speed test", backend.name());
     tokio::spawn(speed::run(hub.clone(), backend, cf, server));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn speed_tests_drift_within_a_quarter_of_the_interval() {
+        let every = Duration::from_secs(6 * 60 * 60);
+        let gaps: Vec<Duration> = (0..1000).map(|_| jittered(every)).collect();
+        assert!(gaps.iter().all(|g| (every.mul_f64(0.75)..=every.mul_f64(1.25)).contains(g)));
+        assert!(gaps.iter().any(|g| *g < every) && gaps.iter().any(|g| *g > every));
+    }
 }

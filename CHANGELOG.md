@@ -75,8 +75,9 @@ All notable changes to wirewolf are recorded here. The format is based on
 
 ### Changed
 
-- Scheduled speed tests run every 6 hours by default instead of every hour, which used tens of
-  gigabytes a day on a gigabit line. To keep hourly tests, set `speed.interval = "1h"` in
+- Scheduled speed tests run about every 6 hours by default instead of every hour, which used tens
+  of gigabytes a day on a gigabit line. The gap varies by up to a quarter, at any interval, so
+  tests cover different times of day. To keep hourly tests, set `speed.interval = "1h"` in
   Settings or the config.
 - Building from source needs Rust 1.100 or newer, up from 1.88.
 - Charts have a real clock axis (ticks on :00, :15, midnight, with the date where a day starts),
