@@ -8,6 +8,9 @@
 #   provenance for each archive. `cargo binstall wirewolf` downloads them.
 # - Pre-release tags (v0.3.0-rc.1) rehearse all of that except crates.io, where a version can't
 #   be taken back: they build the binaries and an image, but don't move :latest.
+# - Once all four archives are uploaded, final versions also update the Homebrew formula in
+#   joshka/homebrew-tap. That needs the HOMEBREW_TAP_TOKEN secret, a token that can run the tap's
+#   workflows.
 #
 # Images get an SBOM, SLSA build provenance, and a keyless cosign signature tied to this workflow.
 #
@@ -241,3 +244,35 @@ jobs:
           archive="$(basename "$ARCHIVE")"
           shasum -a 256 "$archive" > "$archive.sha256"
           gh release upload "$TAG" "$archive" "$archive.sha256" --clobber
+
+  # Asks the tap to open a pull request with the new version and checksums. The formula covers all
+  # four targets, so this waits for every archive; nothing else in the release waits for this.
+  homebrew:
+    if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
+    needs: binaries
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      # Homebrew can't download from a draft. This job's token can't see drafts either.
+      - name: Check that the release is published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" != "false" ]; then
+            echo "::error::$TAG isn't published yet. Publish the release, then rerun this job."
+            exit 1
+          fi
+      - name: Update the Homebrew formula
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Set the HOMEBREW_TAP_TOKEN secret, then rerun this job."
+            exit 1
+          fi
+          gh workflow run bump-package.yml --repo joshka/homebrew-tap \
+            --field package=wirewolf --field version="${TAG#v}"

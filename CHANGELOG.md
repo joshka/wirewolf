@@ -15,6 +15,11 @@ All notable changes to wirewolf are recorded here. The format is based on
 - `wirewolf serve` writes its log to stderr, as documented, instead of stdout. Redirecting stdout
   to a file no longer puts colour codes in it.
 
+### Added
+
+- Install with Homebrew on macOS and Linux: `brew install joshka/tap/wirewolf`, then
+  `brew services start wirewolf` to keep it running.
+
 ## [0.3.0] - 2026-12-26
 
 ### Fixed

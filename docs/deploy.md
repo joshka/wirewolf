@@ -18,6 +18,39 @@ of measured.
 on every interface the host has (`server.listen = "0.0.0.0:7465"`). On a shared or guest
 network, set `auth.require_for_reads` or listen on one address.
 
+## Homebrew
+
+On macOS or Linux:
+
+```sh
+brew install joshka/tap/wirewolf
+brew services start wirewolf
+```
+
+This runs `wirewolf serve` as you, from when you log in until you log out. Paths are under
+`$(brew --prefix)`, which is `/opt/homebrew` on Apple silicon, `/usr/local` on an Intel Mac, and
+`/home/linuxbrew/.linuxbrew` on Linux:
+
+| What | Where |
+|---|---|
+| Config (optional) | `etc/wirewolf/wirewolf.toml` |
+| History and session key | `var/wirewolf/` |
+| Log | `var/log/wirewolf.log` |
+
+The service listens on every network interface. To keep the dashboard to this computer, put this
+in the config file:
+
+```toml
+[server]
+listen = "127.0.0.1:7465"
+```
+
+After changing the config or upgrading, run `brew services restart wirewolf`. `brew services stop
+wirewolf` stops it, and keeps it from starting at login.
+
+On Linux, Homebrew can't give the binary permission for raw ICMP, so the ISP hop may be inferred
+instead of measured. The systemd setup below measures it. macOS needs no extra permission for that.
+
 ## Linux without Docker
 
 Download the archive for your architecture from the
