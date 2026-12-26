@@ -18,6 +18,7 @@ use wirewolf_core::model::{API_VERSION, ActivityKind, Meta, Sample, Severity, Sn
 use wirewolf_core::{Command, Hub};
 
 pub mod assess;
+mod http;
 pub mod icmp;
 pub mod local_network;
 pub mod measure;

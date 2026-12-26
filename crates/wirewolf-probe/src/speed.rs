@@ -268,13 +268,10 @@ where
     // Ookla servers are run by third parties: don't let one redirect the test to a LAN or
     // metadata address.
     let builder = || reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).dns_resolver(crate::targets::NoLinkLocal);
-    let client = builder()
-        .timeout(cfg.duration + Duration::from_secs(20))
-        .user_agent(concat!("wirewolf/", env!("CARGO_PKG_VERSION")))
-        .build()
+    let client = crate::http::build(|| builder().timeout(cfg.duration + Duration::from_secs(20)).user_agent(concat!("wirewolf/", env!("CARGO_PKG_VERSION"))))
         .map_err(|e| Box::new((run.clone(), e.to_string())))?;
     // A separate client so latency probes don't queue behind the loaded connections.
-    let probe = builder().timeout(Duration::from_secs(5)).build().map_err(|e| Box::new((run.clone(), e.to_string())))?;
+    let probe = crate::http::build(|| builder().timeout(Duration::from_secs(5))).map_err(|e| Box::new((run.clone(), e.to_string())))?;
 
     let target = match target(probe.clone()).await {
         Ok(t) => t,
