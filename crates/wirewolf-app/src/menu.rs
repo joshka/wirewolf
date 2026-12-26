@@ -2,6 +2,7 @@
 //!
 //! Items that act on the dashboard send it an event (`navigate`, `run-speed`, `copy-brief`,
 //! `toggle-sidebar`, `reload`, `download`), which `lib/desktop.ts` in the dashboard handles.
+//! Launch at Login is also a dashboard setting, so changing it sends `launch-at-login`.
 //! Shortcuts are the menu's accelerators, so they work wherever focus is.
 
 use tauri::menu::{AboutMetadataBuilder, CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -107,19 +108,28 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Turns Launch at Login on or off, then shows what it ended up as in the menu and the dashboard,
+/// whichever of them asked.
+pub fn set_launch_at_login(app: &AppHandle, on: bool) -> Result<(), tauri_plugin_autostart::Error> {
+    let launcher = app.autostart();
+    let result = if on { launcher.enable() } else { launcher.disable() };
+    let now = launcher.is_enabled().unwrap_or(false);
+    if let Some(items) = app.try_state::<Items>() {
+        let _ = items.autostart.set_checked(now);
+    }
+    let _ = app.emit("launch-at-login", now);
+    result
+}
+
 /// Runs a menu or status item by id.
 pub fn handle(app: &AppHandle, id: &str) {
     match id {
         "open" => crate::show(app),
         "quit" => app.exit(0),
         "autostart" => {
-            let launcher = app.autostart();
-            let result = if launcher.is_enabled().unwrap_or(false) { launcher.disable() } else { launcher.enable() };
-            if let Err(e) = result {
+            let on = app.autostart().is_enabled().unwrap_or(false);
+            if let Err(e) = set_launch_at_login(app, !on) {
                 tracing::warn!("launch at login: {e}");
-            }
-            if let Some(items) = app.try_state::<Items>() {
-                let _ = items.autostart.set_checked(launcher.is_enabled().unwrap_or(false));
             }
         }
         "help" => crate::open_in_browser(crate::DOCS_URL),

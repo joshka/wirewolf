@@ -52,3 +52,20 @@ export async function syncDesktopTheme(theme: string | undefined): Promise<void>
   const { invoke } = await import("@tauri-apps/api/core")
   await invoke("set_theme", { theme: theme ?? "system" })
 }
+
+/** Whether the app starts at login. */
+export async function launchAtLogin(): Promise<boolean> {
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke<boolean>("launch_at_login")
+}
+
+export async function setLaunchAtLogin(on: boolean): Promise<void> {
+  const { invoke } = await import("@tauri-apps/api/core")
+  await invoke("set_launch_at_login", { on })
+}
+
+/** Calls back when Launch at Login changes, here or in the menu bar. Returns a function that stops it. */
+export async function onLaunchAtLogin(changed: (on: boolean) => void): Promise<() => void> {
+  const { listen } = await import("@tauri-apps/api/event")
+  return listen<boolean>("launch-at-login", (e) => changed(e.payload))
+}

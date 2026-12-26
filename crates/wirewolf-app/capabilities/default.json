@@ -12,6 +12,8 @@
     "core:window:allow-start-dragging",
     "core:window:allow-internal-toggle-maximize",
     "opener:default",
-    "allow-set-theme"
+    "allow-set-theme",
+    "allow-launch-at-login",
+    "allow-set-launch-at-login"
   ]
 }

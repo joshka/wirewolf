@@ -21,6 +21,7 @@ import {
   type Limits,
   type UserTargetConfig,
 } from "@/lib/api"
+import { isDesktop, launchAtLogin, onLaunchAtLogin, setLaunchAtLogin } from "@/lib/desktop"
 import { reloadPlan } from "@/lib/live"
 import { blockNavigation, navigate } from "@/lib/router"
 import { signIn, useSession, writeBlocked } from "@/lib/session"
@@ -47,6 +48,7 @@ interface Ctx {
 // - A setting that differs from its default gets a dot before its label, "Default …" in its hint,
 //   and a reset button. An unsaved edit says "Unsaved · was …" instead. Section titles count
 //   their changes, and "Changed" hides everything still at its default.
+// - The Mac app's own settings aren't in the config, so they apply at once instead of on Save.
 // - Save lives in a bar that appears only with unsaved changes and stays in view while scrolling.
 
 /** The effective config, editable when the server and session allow it. */
@@ -58,6 +60,7 @@ export function SettingsView() {
   const [saving, setSaving] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [changedOnly, setChangedOnly] = useState(false)
+  const login = useLaunchAtLogin()
   useEffect(() => {
     api.config().then(
       (v) => {
@@ -131,6 +134,7 @@ export function SettingsView() {
     if (to) navigate(to, { force: true })
   }
   const changedKeys = ctx.defaults ? ALL_KEYS.filter((k) => differs(draft, ctx.defaults, k)) : []
+  const changedCount = changedKeys.length + (login.on ? 1 : 0)
   const unsaved = ALL_KEYS.filter((k) => differs(draft, view.config, k)).length
 
   return (
@@ -147,7 +151,7 @@ export function SettingsView() {
               aria-label="Which settings to show"
             >
               <ToggleGroupItem value="all">All</ToggleGroupItem>
-              <ToggleGroupItem value="changed">Changed ({changedKeys.length})</ToggleGroupItem>
+              <ToggleGroupItem value="changed">Changed ({changedCount})</ToggleGroupItem>
             </ToggleGroup>
           )}
         </div>
@@ -156,7 +160,7 @@ export function SettingsView() {
           {ctx.defaults && (
             <>
               {" · "}
-              {changedKeys.length === 0 ? "everything is at its default" : `${changedKeys.length} ${changedKeys.length === 1 ? "setting differs" : "settings differ"} from the default`}
+              {changedCount === 0 ? "everything is at its default" : `${changedCount} ${changedCount === 1 ? "setting differs" : "settings differ"} from the default`}
             </>
           )}
         </p>
@@ -188,6 +192,7 @@ export function SettingsView() {
         </div>
       )}
 
+      {isDesktop && <AppSection ctx={ctx} login={login} />}
       <Section ctx={ctx} keys={["targets"]} title="Targets" description="Your own things to watch. A failing critical target degrades the verdict and can open an incident.">
         <TargetsTable ctx={ctx} />
       </Section>
@@ -423,16 +428,21 @@ export function SettingsView() {
 function Section({ ctx, keys, title, description, children }: { ctx: Ctx; keys: string[]; title: string; description: string; children: ReactNode }) {
   const changed = ctx.defaults ? keys.filter((k) => differs(ctx.draft, ctx.defaults, k)).length : 0
   if (ctx.changedOnly && changed === 0 && !keys.some((k) => differs(ctx.draft, ctx.view.config, k))) return null
+  const note = keys[0] === "targets" ? `${ctx.draft.targets.length} configured` : changed > 0 && `${changed} changed`
+  return (
+    <SectionLayout title={title} note={note} description={description}>
+      {children}
+    </SectionLayout>
+  )
+}
+
+function SectionLayout({ title, note, description, children }: { title: string; note?: ReactNode; description: string; children: ReactNode }) {
   return (
     <section className="grid gap-4 border-t py-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-8">
       <div className="flex flex-col gap-1">
         <h2 className="flex items-baseline gap-2 text-base font-semibold">
           {title}
-          {keys[0] === "targets" ? (
-            <span className="text-xs font-normal text-muted-foreground">{ctx.draft.targets.length} configured</span>
-          ) : (
-            changed > 0 && <span className="text-xs font-normal text-muted-foreground">{changed} changed</span>
-          )}
+          {note && <span className="text-xs font-normal text-muted-foreground">{note}</span>}
         </h2>
         <p className="text-sm text-pretty text-muted-foreground">{description}</p>
       </div>
@@ -474,22 +484,120 @@ function Field({ ctx, k, label, hint, children }: { ctx: Ctx; k: string; label: 
   const state = changeOf(ctx, k)
   if (ctx.changedOnly && !state.changed && !state.unsaved) return null
   return (
+    <FieldLayout
+      id={k}
+      label={label}
+      changed={state.changed}
+      badge={<LockBadge lock={lock} />}
+      hint={lock?.why ?? hint}
+      note={<ChangeNote ctx={ctx} k={k} />}
+      error={error}
+    >
+      {children}
+      <ResetButton ctx={ctx} k={k} label={label} />
+    </FieldLayout>
+  )
+}
+
+function FieldLayout({
+  id,
+  label,
+  changed,
+  badge,
+  hint,
+  note,
+  error,
+  children,
+}: {
+  id: string
+  label: string
+  changed: boolean
+  badge?: ReactNode
+  hint?: string
+  note?: ReactNode
+  error?: string
+  children: ReactNode
+}) {
+  return (
     <div className="flex min-h-14 flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
       <div className="flex min-w-0 flex-col gap-0.5">
-        <Label htmlFor={k} className="relative flex items-center gap-2">
-          <ChangedDot changed={state.changed} />
+        <Label htmlFor={id} className="relative flex items-center gap-2">
+          <ChangedDot changed={changed} />
           {label}
-          <LockBadge lock={lock} />
+          {badge}
         </Label>
-        {(lock || hint) && <p className="text-xs text-muted-foreground">{lock?.why ?? hint}</p>}
-        <ChangeNote ctx={ctx} k={k} />
+        {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+        {note}
         {error && <p className="text-xs text-destructive">{error}</p>}
       </div>
       <div className="flex shrink-0 items-center justify-start gap-1 sm:justify-end">
         {children}
-        <ResetButton ctx={ctx} k={k} label={label} />
       </div>
     </div>
+  )
+}
+
+interface LaunchAtLogin {
+  /** Null until the app has answered, and outside the app. */
+  on: boolean | null
+  error?: string
+  set: (on: boolean) => void
+}
+
+/** The app's Launch at Login setting, which its Wirewolf menu can change too. */
+function useLaunchAtLogin(): LaunchAtLogin {
+  const [on, setOn] = useState<boolean | null>(null)
+  const [error, setError] = useState<string>()
+  useEffect(() => {
+    if (!isDesktop) return
+    let gone = false
+    let stop: (() => void) | undefined
+    const changed = (now: boolean) => {
+      if (gone) return
+      setOn(now)
+      setError(undefined)
+    }
+    // Listen before asking, so a change in between isn't missed.
+    onLaunchAtLogin(changed)
+      .then((s) => {
+        if (gone) s()
+        else stop = s
+      })
+      .then(launchAtLogin)
+      .then(changed)
+      .catch((e) => !gone && setError(`Couldn't read this setting: ${String(e)}`))
+    return () => {
+      gone = true
+      stop?.()
+    }
+  }, [])
+  // The app answers with a `launch-at-login` event, which moves the switch.
+  const set = (next: boolean) => {
+    setLaunchAtLogin(next).catch((e) => setError(`Couldn't change this setting: ${String(e)}`))
+  }
+  return { on, error, set }
+}
+
+/** Settings of the Mac app itself, which macOS keeps rather than the config file. */
+function AppSection({ ctx, login }: { ctx: Ctx; login: LaunchAtLogin }) {
+  const id = "app.launch_at_login"
+  if (ctx.changedOnly && !login.on) return null
+  return (
+    <SectionLayout title="Mac app" note={login.on && "1 changed"} description="How the app behaves on this Mac. Applies at once, and isn't part of the config file.">
+      <Rows>
+        <FieldLayout
+          id={id}
+          label="Launch at Login"
+          changed={!!login.on}
+          hint="Starts in the menu bar, without opening the window"
+          note={login.on && <p className="text-xs text-muted-foreground">Default: off</p>}
+          error={login.error}
+        >
+          <Switch id={id} checked={!!login.on} disabled={login.on === null} onCheckedChange={login.set} />
+          {ctx.canEdit && ctx.defaults && <ResetIcon label="Launch at Login" shown={!!login.on} onClick={() => login.set(false)} />}
+        </FieldLayout>
+      </Rows>
+    </SectionLayout>
   )
 }
 
@@ -966,15 +1074,19 @@ function ChangeNote({ ctx, k, list }: { ctx: Ctx; k: string; list?: boolean }) {
 /** Puts one setting back to its default. Holds its space when hidden so controls line up. */
 function ResetButton({ ctx, k, label }: { ctx: Ctx; k: string; label: string }) {
   if (!ctx.canEdit || !ctx.defaults) return null
-  const show = changeOf(ctx, k).changed && editable(ctx, k)
+  const shown = changeOf(ctx, k).changed && editable(ctx, k)
+  return <ResetIcon label={label} shown={shown} onClick={() => ctx.set(k, structuredClone(getPath(ctx.defaults, k)))} />
+}
+
+function ResetIcon({ label, shown, onClick }: { label: string; shown: boolean; onClick: () => void }) {
   return (
     <Button
       variant="ghost"
       size="icon"
       aria-label={`Reset ${label} to default`}
       title="Reset to default"
-      className={cn("text-muted-foreground", !show && "invisible")}
-      onClick={() => ctx.set(k, structuredClone(getPath(ctx.defaults, k)))}
+      className={cn("text-muted-foreground", !shown && "invisible")}
+      onClick={onClick}
     >
       <RotateCcw />
     </Button>
