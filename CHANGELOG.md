@@ -20,6 +20,8 @@ All notable changes to wirewolf are recorded here. The format is based on
 
 ### Added
 
+- The first time you close the Mac app's window, it says that monitoring continues and offers to
+  quit instead.
 - Verdicts and incidents name the kind of problem (API 1.12 `pattern`). When IPv6 breaks
   while IPv4 works, or only DNS fails, the dashboard shows what still works in a small grid,
   and says what wirewolf can't see (for example whether a failing router resolver is the

@@ -21,6 +21,7 @@ axum = "0.8.9"
 jiff = "1.1.1"
 tauri = { version = "3.0.0-alpha.5", features = ["tray-icon", "image-png"] }
 tauri-plugin-autostart = "3.0.0-alpha.3"
+tauri-plugin-dialog = "3.0.0-alpha.4"
 tauri-plugin-notification = "3.0.0-alpha.3"
 tauri-plugin-opener = "3.0.0-alpha.3"
 tauri-plugin-single-instance = "3.0.0-alpha.3"
