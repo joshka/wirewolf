@@ -183,6 +183,9 @@ Web checks:
 - **"This machine has no working network connection"**: the host's interface is down or has no
   usable address. Check the cable or Wi-Fi association, then DHCP.
 - **"Can't reach the router"**: the gateway isn't answering, so nothing beyond it can be reached.
+- **"macOS is blocking access to …"**: wirewolf isn't allowed to reach devices on your network, so
+  it can't check that target. Turn on the app it runs in under System Settings → Privacy &
+  Security → Local Network.
 - **"Waiting for the first measurements"**: wirewolf has just started.
 
 ## Configuration

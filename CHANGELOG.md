@@ -8,6 +8,8 @@ All notable changes to wirewolf are recorded here. The format is based on
 
 ### Fixed
 
+- When macOS blocks wirewolf from the local network, a target such as a NAS no longer reads as
+  unreachable: the verdict says macOS is blocking it and where to allow it.
 - An IPv6 or IPv4 break no longer reads as "slow or lossy" with "50% loss": the verdict and
   path show which family works and which doesn't.
 - A DNS failure no longer says there's no need to call your provider when the failing
