@@ -16,7 +16,8 @@ your connection did last night or last month, and send your ISP a report.
   <img src="https://github.com/joshka/wirewolf/releases/download/v0.3.0/outage-verdict.gif" alt="The dashboard as an ISP outage starts: the verdict turns from healthy to down, and its checks show the router answering, the provider's first router marked as the cause, and everything after it skipped">
 </picture>
 
-*Demo data, from `wirewolf serve --demo`.*
+*Demo data.* **[Try the demo in your browser](https://wirewolf.joshka.net/demo/)**, with nothing to
+install.
 
 ## Features
 
@@ -136,6 +137,8 @@ status item in the menu bar, and notifications. See [docs/app.md](docs/app.md).
 <img src="https://github.com/joshka/wirewolf/releases/download/v0.3.0/mac-app.png" width="600" alt="The Mac app: the same dashboard in a native window, showing a healthy network">
 
 ### Try it without probing anything
+
+The [demo](https://wirewolf.joshka.net/demo/) runs in your browser. To run the same one yourself:
 
 ```sh
 wirewolf serve --demo
