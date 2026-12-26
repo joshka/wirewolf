@@ -27,3 +27,13 @@ above it, bump the versions, and use that section as the GitHub release notes. P
 (creating it as a draft if it doesn't exist yet, so create the release first or publish the
 draft afterwards). It also attaches the Mac app if the signing secrets described in
 `.github/workflows/app.yml` are set up.
+
+Once all four archives are uploaded, the release workflow asks
+[joshka/homebrew-tap](https://github.com/joshka/homebrew-tap) to update the Homebrew formula. This
+needs the `HOMEBREW_TAP_TOKEN` secret and a published release, not a draft. If the archives were
+uploaded another way, start it by hand:
+
+```sh
+gh workflow run bump-package.yml --repo joshka/homebrew-tap \
+  --field package=wirewolf --field version=0.3.1
+```

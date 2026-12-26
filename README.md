@@ -67,6 +67,19 @@ wirewolf measures from the machine it runs on, so a wired server won't notice a 
 
 ## Quick start
 
+### Homebrew
+
+On macOS or Linux, from [joshka/homebrew-tap](https://github.com/joshka/homebrew-tap):
+
+```sh
+brew install joshka/tap/wirewolf
+brew services start wirewolf
+```
+
+Then open `http://localhost:7465`. The service starts again when you log in. Other devices on your
+network can open the dashboard too; [docs/deploy.md](docs/deploy.md#homebrew) says how to change
+that, and where the config and history are.
+
 ### Docker
 
 With [compose.yaml](compose.yaml):
