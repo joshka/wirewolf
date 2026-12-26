@@ -85,14 +85,17 @@
         <div class="wrap install">
           <div>
             <h2>Install</h2>
-            <p class="muted">On a Linux server or NAS, use Docker with <a href="{{repo}}/blob/main/compose.yaml">compose.yaml</a>. The <a href="{{repo}}/blob/main/docs/deploy.md">deployment guide</a> covers its options, sign-in and reverse proxies.</p>
+            <p class="muted">On a Linux server or NAS, use Docker with <a href="{{repo}}/blob/main/compose.yaml">compose.yaml</a>. On a Mac, or Linux without Docker, use Homebrew. The <a href="{{repo}}/blob/main/docs/deploy.md">deployment guide</a> covers both, plus sign-in and reverse proxies.</p>
             <p class="muted">It measures from the machine it runs on, so a wired server won’t notice a Wi-Fi problem.</p>
           </div>
           <div class="code">
+            <h3>Docker</h3>
             <pre tabindex="0">curl -LO https://github.com/joshka/wirewolf/raw/main/compose.yaml
 docker compose up -d</pre>
-            <p>Then open <code>http://&lt;host&gt;:7465</code>.</p>
-            <p>On a Mac, or without Docker: <code>cargo install wirewolf</code>, then <code>wirewolf serve</code>.</p>
+            <h3>Homebrew</h3>
+            <pre tabindex="0">brew install joshka/tap/wirewolf
+brew services start wirewolf</pre>
+            <p>Then open <code>http://&lt;host&gt;:7465</code>, or <code>localhost</code> on the same machine. Other devices on your network can open it too.</p>
           </div>
         </div>
       </section>

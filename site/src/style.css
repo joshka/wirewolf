@@ -98,6 +98,8 @@ section + section { border-top: 1px solid var(--line) }
 .install .muted + .muted,
 .install h2 + p { margin-top: 12px }
 .code { padding: 20px 22px; border-radius: 12px; background: var(--band) }
+.code h3 { margin-bottom: 6px; font-size: 14px }
+.code pre + h3 { margin-top: 18px }
 .code p { margin-top: 14px; font-size: 14px; color: var(--muted) }
 
 footer { border-top: 1px solid var(--line); padding-block: 28px 40px; color: var(--muted); font-size: 14px }
