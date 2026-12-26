@@ -61,7 +61,7 @@ All notable changes to wirewolf are recorded here. The format is based on
 - `docs/guide.md` has a Home Assistant REST sensor recipe, and `docs/design.md` no longer
   lists metrics and notifications as unbuilt.
 - Releases attach prebuilt binaries for Linux (x86_64, aarch64) and macOS (Apple silicon,
-  Intel), with a `SHA256SUMS` file and build provenance, and `cargo binstall wirewolf` fetches
+  Intel), with a `.sha256` file for each and build provenance, and `cargo binstall wirewolf` fetches
   them. The README's install section starts from those, and `docs/deploy.md` gains a "Linux
   without Docker" section with a hardened systemd unit.
 - The TUI catches up with the dashboard's verdict explanation: the banner leads with whose
