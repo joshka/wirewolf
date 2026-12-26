@@ -21,6 +21,8 @@ All notable changes to wirewolf are recorded here. The format is based on
 
 - Install with Homebrew on macOS and Linux: `brew install joshka/tap/wirewolf`, then
   `brew services start wirewolf` to keep it running.
+- The Mac app is a download: a `.dmg` for Apple silicon and Intel on the GitHub release. It isn't
+  notarized, so macOS blocks it the first time; `docs/app.md` says how to open it.
 
 ## [0.3.0] - 2026-12-26
 

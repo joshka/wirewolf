@@ -8,8 +8,9 @@ Start with the [project README](../README.md) for what wirewolf is and how to in
 - [CLI reference](cli.md): every command and flag, generated from `--help`
 - [API](api.md): the JSON and server-sent events API
 - [Dashboard](ui.md): the dashboard's pages, and developing it
-- [Desktop app](app.md): the Mac app: building it, its menus and shortcuts, the status item,
-  and notifications
+- [Desktop app](app.md): the Mac app: installing or building it, its menus and shortcuts, the
+  status item, and notifications
+- [Releasing the Mac app](releasing-the-app.md): building, signing, and uploading the `.dmg`
 - [Design](design.md): the ideas behind wirewolf, its prior art, and how the code is laid out
 - [Website](website.md): the home page and the demo that runs in the browser, and deploying them
 - [GitHub Actions maintenance](github-actions.md): adding or updating an action in CI

@@ -10,6 +10,23 @@ Use it when wirewolf should watch the network from the machine you sit at. For a
 watches around the clock (a NAS, a Raspberry Pi, a home server) and a dashboard you open from
 anywhere, see [Deploying](deploy.md).
 
+## Installing
+
+Download the `.dmg` from the [latest release](https://github.com/joshka/wirewolf/releases/latest),
+open it, and drag Wirewolf to Applications. It runs on Apple silicon and Intel Macs with macOS 12 or
+later.
+
+### Opening it the first time
+
+The app isn't notarized by Apple, so macOS blocks it the first time. To allow it:
+
+1. Open Wirewolf, and close the warning.
+2. In System Settings → Privacy & Security, scroll down to Security and click **Open Anyway**.
+
+Apple describes this in
+[Safely open apps on your Mac](https://support.apple.com/en-us/102445). Since macOS 15,
+Control-click → Open no longer gets past the block.
+
 ## Building
 
 The app is built from the repo with [Tauri](https://tauri.app) 3, which is in alpha, so the
@@ -25,12 +42,9 @@ That needs Rust, Node, and pnpm (the dashboard is built along the way, as for `w
 The result is `target/release/bundle/macos/Wirewolf.app` and a `.dmg` beside it, in
 `target/release/bundle/dmg/`. An app you build yourself opens normally on the same Mac.
 
-It is signed for local use only, not notarized by Apple, so macOS blocks it if it was downloaded,
-for example from this repo's workflow artifacts. To open it anyway, try to open it once, then go
-to System Settings → Privacy & Security, scroll down to Security, and click **Open Anyway**.
-Apple describes this in
-[Safely open apps on your Mac](https://support.apple.com/en-us/102445). Since macOS 15,
-Control-click → Open no longer gets past the block.
+A build from this repo's workflow artifacts is blocked like any other download, and
+[opened the same way](#opening-it-the-first-time). [Releasing the Mac app](releasing-the-app.md) is
+about the `.dmg` on a release.
 
 For a quick run without a bundle, `cargo run -p wirewolf-app` (or `cargo tauri dev`) starts the
 app from the build directory. Notifications need a bundle, so they are the one thing that
