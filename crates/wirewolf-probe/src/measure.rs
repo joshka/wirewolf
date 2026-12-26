@@ -49,8 +49,8 @@ impl Prober {
         let targets = targets::parse_all(&config.targets).map_err(anyhow::Error::msg)?;
         let icmp = Icmp::detect(TRACE_TARGET, Duration::from_secs(1));
         let builder = || reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).timeout(WEB_TIMEOUT).user_agent(concat!("wirewolf/", env!("CARGO_PKG_VERSION"))).dns_resolver(targets::NoLinkLocal);
-        let http = builder().build()?;
-        let http_insecure = builder().danger_accept_invalid_certs(true).build()?;
+        let http = crate::http::build(builder)?;
+        let http_insecure = crate::http::build(|| builder().danger_accept_invalid_certs(true))?;
         let cfg = config;
         let roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
         let config = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))

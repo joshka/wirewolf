@@ -124,11 +124,7 @@ fn key(instance: Option<&str>, id: &str) -> String {
 }
 
 fn client() -> reqwest::Client {
-    reqwest::Client::builder()
-        .timeout(TIMEOUT)
-        .redirect(reqwest::redirect::Policy::none())
-        .user_agent(concat!("wirewolf/", env!("CARGO_PKG_VERSION")))
-        .build()
+    crate::http::build(|| reqwest::Client::builder().timeout(TIMEOUT).redirect(reqwest::redirect::Policy::none()).user_agent(concat!("wirewolf/", env!("CARGO_PKG_VERSION"))))
         .expect("a basic HTTP client builds")
 }
 
