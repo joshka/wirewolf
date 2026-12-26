@@ -28,7 +28,7 @@ tokio-rustls = "0.26"
 tracing = "0.1.44"
 webpki-root-certs = "1"
 webpki-roots = "1"
-wirewolf-core = { version = "0.3.0-rc.1", path = "../wirewolf-core" }
+wirewolf-core = { version = "0.3.0-rc.2", path = "../wirewolf-core" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6.2"
