@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>wirewolf: is it the Wi-Fi, the router, or your provider?</title>
+    <meta name="description" content="Self-hosted network diagnostics for your home. When the internet breaks, wirewolf tells you which step failed, and since when. Try the demo in your browser." />
+    <link rel="canonical" href="{{origin}}/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="{{origin}}/" />
+    <meta property="og:title" content="wirewolf: is it the Wi-Fi, the router, or your provider?" />
+    <meta property="og:description" content="Self-hosted network diagnostics that tell you which step broke, and since when." />
+    <meta property="og:image" content="{{origin}}/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The path from a home network to the web, broken at the internet provider" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preload" href="/geist.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/main.js"></script>
+  </head>
+  <body>
+    <header class="wrap">
+      <a class="logo" href="/"><img src="/favicon.svg" alt="" width="28" height="28" />wirewolf</a>
+      <a href="#install">Install</a>
+      <a href="{{repo}}/blob/main/docs/guide.md">Guide</a>
+      <a href="{{repo}}">GitHub</a>
+    </header>
+
+    <main>
+      <div class="wrap hero">
+        <h1>Is it the Wi-Fi, the router, or your provider?</h1>
+        <div>
+          <p class="lead">wirewolf runs on your home server and checks every step to the internet, every 30 seconds. When something breaks, it tells you which step, and since when.</p>
+          <div class="actions">
+            <a class="button" id="open-demo" href="/demo/?scenario=wifi_loss">Open the live demo</a>
+            <a href="#install">Install</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="band">
+        <div class="wrap">
+          <div class="faults" id="faults" role="group" aria-label="Pick a fault">{{faults}}</div>
+          <ol class="path" id="path">{{path}}</ol>
+          <div class="verdict" id="verdict" aria-live="polite">{{verdict}}</div>
+        </div>
+      </div>
+
+      <section>
+        <div class="wrap">
+          <div class="intro">
+            <h2>“It was flaky last night” becomes a time and a cause</h2>
+            <p class="muted">Every incident is kept with its start, its end and the evidence. Open one and copy its report into a ticket with your provider.</p>
+          </div>
+          <h3>One day in the demo <span class="muted" style="font-weight: 400">round-trip time to each step, incidents shaded</span></h3>
+          <svg class="day" id="day" role="img" aria-label="A day of round-trip times to each step, with six incidents marked. They are listed below."></svg>
+          <ul class="log">{{incidents}}</ul>
+        </div>
+      </section>
+
+      <section>
+        <div class="wrap three">
+          <div><h3>Speed tests, on a schedule</h3><p>Against Cloudflare or Ookla, with a grade for how much your connection slows down under load.</p></div>
+          <div><h3>Your own devices too</h3><p>Watch a NAS, a printer or a Pi-hole beside the path to the internet.</p></div>
+          <div><h3>Works when the internet doesn’t</h3><p>It’s all on your network. There’s no account, and the dashboard loads nothing from a CDN.</p></div>
+        </div>
+      </section>
+
+      <section id="install">
+        <div class="wrap install">
+          <div>
+            <h2>Run it at home</h2>
+            <p class="muted">One container or one binary, on a home server, NAS or laptop. <a href="{{repo}}/blob/main/docs/deploy.md">Deploying</a> explains the Docker options and signing in.</p>
+          </div>
+          <div class="code">
+            <pre tabindex="0">docker run -d --name wirewolf --restart unless-stopped \
+  --network host --cap-drop ALL --cap-add NET_RAW \
+  --read-only --security-opt no-new-privileges \
+  -v wirewolf:/data ghcr.io/joshka/wirewolf</pre>
+            <p>Then open <code>http://&lt;host&gt;:7465</code>. Or, with Rust, <code>cargo install wirewolf</code> and <code>wirewolf serve</code>.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <p>Also a Mac menu bar app, a terminal UI, and a one-shot <code>wirewolf check</code> for scripts.</p>
+        <a href="{{repo}}/blob/main/docs/app.md">Mac app</a>
+        <a href="{{repo}}/tree/main/docs">Docs</a>
+        <a href="{{repo}}#license">MIT or Apache-2.0</a>
+      </div>
+    </footer>
+    <script type="application/json" id="data">{{data}}</script>
+  </body>
+</html>

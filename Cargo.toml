@@ -3,6 +3,8 @@ resolver = "3"
 members = ["crates/*"]
 # The desktop app (crates/wirewolf-app) builds with `cargo tauri` and needs a webview toolkit, so
 # plain `cargo build`, `cargo test`, and `cargo clippy` leave it out. Build it with `-p wirewolf-app`.
+# They leave out the website's demo (crates/wirewolf-demo) too: `site/build.mjs` builds it as
+# WebAssembly.
 default-members = ["crates/wirewolf", "crates/wirewolf-cli", "crates/wirewolf-core", "crates/wirewolf-probe", "crates/wirewolf-tui", "crates/wirewolf-web"]
 
 [workspace.package]
@@ -18,3 +20,11 @@ wirewolf-probe = { path = "crates/wirewolf-probe", version = "0.3.0" }
 wirewolf-web = { path = "crates/wirewolf-web", version = "0.3.0" }
 wirewolf-tui = { path = "crates/wirewolf-tui", version = "0.3.0" }
 wirewolf-cli = { path = "crates/wirewolf-cli", version = "0.3.0" }
+
+# The website's demo (docs/website.md), downloaded by every visitor: small beats fast.
+[profile.wasm]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
