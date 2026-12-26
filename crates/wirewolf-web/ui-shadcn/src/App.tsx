@@ -26,7 +26,7 @@ import { AccountControl, LiveIndicator, ScenarioSwitcher, ThemeToggle } from "@/
 import { loadSession, signIn, useSession } from "@/lib/session"
 import { Button } from "@/components/ui/button"
 import { start, useLive } from "@/lib/live"
-import { href, navigate, onLinkClick, useRoute, type Route } from "@/lib/router"
+import { BASE, href, navigate, onLinkClick, useRoute, type Route } from "@/lib/router"
 import { connectDesktop, isDesktop, syncDesktopTheme } from "@/lib/desktop"
 import { NowView } from "@/views/now"
 import { findHop, targetHop } from "@/lib/targets"
@@ -222,6 +222,12 @@ function AppSidebar() {
         <ScenarioSwitcher />
         {meta && (
           <span className="text-xs text-muted-foreground">wirewolf v{meta.version}</span>
+        )}
+        {/* Only the website's demo is served from a subpath; its home page is at the root. */}
+        {BASE && (
+          <a href="/" className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground">
+            About wirewolf
+          </a>
         )}
       </SidebarFooter>
     </Sidebar>

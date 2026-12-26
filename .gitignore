@@ -1,4 +1,6 @@
 /target
+/site/dist
+/site/.cloudflare
 /work/
 /wirewolf.db*
 /docs/compare/side-by-side/

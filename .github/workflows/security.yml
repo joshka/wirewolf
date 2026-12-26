@@ -77,6 +77,28 @@ jobs:
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm audit --audit-level moderate
 
+  # The website and its WebAssembly demo (docs/website.md). Builds and tests it; doesn't deploy.
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+          components: clippy
+      - uses: pnpm/action-setup@v6.1.1
+        with:
+          version: 11
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 26
+      - run: cargo clippy -p wirewolf-demo --target wasm32-unknown-unknown --locked -- -D warnings
+      - run: node site/build.mjs
+      - run: npm test --prefix site
+
   # Checks that .github/workflows/actions.lock matches the workflows. To add or bump an action, or
   # fix a failure here, see docs/github-actions.md.
   actions-lockfile:
@@ -93,7 +115,7 @@ jobs:
   # Passes only if every job above did. Require this one check to make them all block merging.
   required:
     runs-on: ubuntu-slim
-    needs: [rust, cargo-deny, lockfiles, pnpm-audit, actions-lockfile]
+    needs: [rust, cargo-deny, lockfiles, pnpm-audit, site, actions-lockfile]
     if: ${{ always() }}
     permissions: {}
     steps:
