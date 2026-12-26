@@ -23,8 +23,14 @@ cargo tauri build
 
 That needs Rust, Node, and pnpm (the dashboard is built along the way, as for `wirewolf-web`).
 The result is `target/release/bundle/macos/Wirewolf.app` and a `.dmg` beside it, in
-`target/release/bundle/dmg/`. The bundle is unsigned, so the first launch goes through
-right-click → Open.
+`target/release/bundle/dmg/`. An app you build yourself opens normally on the same Mac.
+
+It is signed for local use only, not notarized by Apple, so macOS blocks it if it was downloaded,
+for example from this repo's workflow artifacts. To open it anyway, try to open it once, then go
+to System Settings → Privacy & Security, scroll down to Security, and click **Open Anyway**.
+Apple describes this in
+[Safely open apps on your Mac](https://support.apple.com/en-us/102445). Since macOS 15,
+Control-click → Open no longer gets past the block.
 
 For a quick run without a bundle, `cargo run -p wirewolf-app` (or `cargo tauri dev`) starts the
 app from the build directory. Notifications need a bundle, so they are the one thing that
@@ -88,6 +94,13 @@ The app posts a notification when an incident opens, when one gets worse, and wh
 is back to normal (with how long the incident lasted). macOS asks for permission the first time.
 These are separate from the ntfy and webhook notifications under Settings → Notifications, which
 the app can also send; use those for a phone or a chat channel.
+
+## Local Network access
+
+macOS may ask whether Wirewolf can find devices on your local network. Allow it if you watch
+[targets](guide.md#targets) on your own network, such as a NAS or a printer: without it, macOS blocks the
+connections and Wirewolf can't check them. To change your answer, go to System Settings → Privacy &
+Security → Local Network.
 
 ## Where things are
 
