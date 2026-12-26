@@ -1,0 +1,34 @@
+name: Wrong verdict
+description: wirewolf blamed the wrong hop, missed a problem, or reported one that wasn't there
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Remove public IP addresses, host names, and anything else you'd rather not share.
+  - type: textarea
+    id: verdict
+    attributes:
+      label: What wirewolf said
+      description: Paste the text from **Copy explanation** on the Now page, or the output of `wirewolf check`.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What was really happening
+      description: And how you know, if you do.
+    validations:
+      required: true
+  - type: textarea
+    id: network
+    attributes:
+      label: Your network
+      description: Router model, ISP or connection type, Wi-Fi or wired, and any VPN or custom DNS.
+  - type: input
+    id: version
+    attributes:
+      label: Version and how you run it
+      placeholder: 0.3.0, Docker on a Raspberry Pi 5
+    validations:
+      required: true
