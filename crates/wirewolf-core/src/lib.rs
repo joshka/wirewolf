@@ -28,6 +28,7 @@ pub mod explain;
 pub mod export;
 pub mod hub;
 pub mod logs;
+mod lookups;
 pub mod model;
 
 pub use hub::{Command, Hub};

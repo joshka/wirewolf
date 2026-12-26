@@ -8,6 +8,7 @@
 
 use crate::config::{Limits, Thresholds};
 use crate::diagnose::blocked;
+use crate::lookups::SlowLookups;
 use crate::model::{Confidence, Hop, HopKind, Pattern, Severity, Status, Step, StepRole, Target, Verdict};
 
 /// Fills the explanation fields of a path verdict.
@@ -28,6 +29,7 @@ pub fn explain(verdict: &mut Verdict, hops: &[Hop], limits: &Thresholds) {
     verdict.bottom_line = Some(match (verdict.pattern, cause) {
         (Some(Pattern::Ipv6Broken | Pattern::Ipv4Broken), Some(h)) => family_bottom_line(h),
         (Some(Pattern::DnsOnly), Some(h)) if verdict.severity == Severity::Down => dns_bottom_line(h).unwrap_or_else(|| bottom_line(verdict.severity, cause).into()),
+        (_, Some(h)) if let Some(slow) = SlowLookups::of(h) => slow.bottom_line(),
         _ => bottom_line(verdict.severity, cause).into(),
     });
     verdict.confidence_reason = Some(confidence_reason(verdict, cause));
@@ -95,7 +97,7 @@ fn count(method: Option<&str>) -> Option<usize> {
     method?.rsplit_once('×')?.1.split_whitespace().next()?.parse().ok()
 }
 
-fn ms(v: f64) -> String {
+pub(crate) fn ms(v: f64) -> String {
     if v < 10.0 { format!("{v:.1} ms") } else { format!("{v:.0} ms") }
 }
 
@@ -215,6 +217,7 @@ fn step(hop: &Hop, role: StepRole, inherits: bool, t: &Thresholds) -> Step {
                 StepRole::Collateral => "Expected: lookups need the internet, which is past the problem.".into(),
                 StepRole::Cause if hop.status == Status::Fail => "The connection works, but names don't resolve, so websites look down. Fixing DNS fixes it.".into(),
                 StepRole::Cause if hop.summary.contains("unexpected") => "Lookups return the wrong address, which usually means a filter or a hijacking resolver.".into(),
+                StepRole::Cause if let Some(slow) = SlowLookups::of(hop) => slow.means().into(),
                 StepRole::Cause => "Name lookups are slow or partly failing, which makes every new site slow to start.".into(),
                 _ => "Name lookups work and return the expected answer.".into(),
             };
@@ -343,6 +346,7 @@ fn confidence_reason(v: &Verdict, cause: Option<&Hop>) -> String {
             let (ok, n, _) = family_counts(h, if crate::diagnose::broken_family(h) == Some("IPv6") { "v4" } else { "v6" });
             format!("{} failed at every service while {ok} of {n} connected over the other, a split that random loss doesn't make", crate::diagnose::broken_family(h).unwrap_or("one family"))
         }
+        (_, Some(h)) if let Some(slow) = SlowLookups::of(h) => slow.confidence_reason().into(),
         (_, Some(h)) => format!("there's one clear signal at {} and the checks after it fit, but slowness and loss can come and go", name(h)),
         _ => "only some checks have run".to_string(),
     };

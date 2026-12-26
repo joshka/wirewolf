@@ -221,7 +221,8 @@ pub enum Pattern {
     Ipv6Broken,
     /// IPv4 fails to every internet service while IPv6 works.
     Ipv4Broken,
-    /// Name lookups fail or are slow while the internet answers by IP.
+    /// Name lookups fail while the internet answers by IP, or are slow while another resolver is
+    /// clearly faster.
     DnsOnly,
     /// Loss or delay starts between this machine and the router.
     WifiLocal,
