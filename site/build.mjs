@@ -134,11 +134,14 @@ function wasmBindgen() {
   return installed
 }
 
-/** The server's content security policy (ui_shadcn.rs), plus WebAssembly for the demo. */
+/**
+ * The server's content security policy (ui_shadcn.rs), plus WebAssembly for the demo and the Web
+ * Analytics script that Cloudflare adds to each page. It reports to this site's own /cdn-cgi/rum.
+ */
 function headers() {
   const hashes = [...dashboard.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(([, body]) => ` 'sha256-${createHash("sha256").update(body).digest("base64")}'`)
   const policy = (scripts) =>
-    `default-src 'self'; script-src 'self'${scripts}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`
+    `default-src 'self'; script-src 'self' https://static.cloudflareinsights.com/beacon.min.js/${scripts}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`
   return `/*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
