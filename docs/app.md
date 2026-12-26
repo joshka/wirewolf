@@ -40,7 +40,8 @@ window keeps its size and position between launches.
 
 Closing the window (⌘W or the red button) hides it; the probes keep running and the status item
 stays in the menu bar. Click the Dock icon or the status item, or open the app again, to bring
-the window back. **Quit** in the Wirewolf menu (⌘Q) stops everything.
+the window back. **Quit** in the Wirewolf menu (⌘Q) stops everything. The first time you close
+the window, a message says this and offers to quit instead.
 
 Light, dark, or system theme is the dashboard's own choice (the sun/moon button in the sidebar).
 The window follows it, so the sidebar's translucency and the system dialogs match.

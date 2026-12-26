@@ -15,6 +15,7 @@
 //! This crate is part of [wirewolf](https://github.com/joshka/wirewolf) and is built with
 //! `cargo tauri build` (see `docs/app.md`). It isn't published.
 
+mod close;
 mod menu;
 mod server;
 mod status;
@@ -80,6 +81,7 @@ pub fn run() -> anyhow::Result<()> {
         .plugin(tauri_plugin_window_state::Builder::new().with_state_flags(StateFlags::all() - StateFlags::VISIBLE).build())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![HIDDEN])))
         .invoke_handler(tauri::generate_handler![set_theme, launch_at_login, set_launch_at_login])
         .setup(move |app| {
@@ -138,13 +140,12 @@ pub fn run() -> anyhow::Result<()> {
                 tracing::warn!("no sidebar vibrancy: {e}");
             }
             // The close button hides the window; monitoring continues. Quit is in the menus.
+            app.manage(close::Notice::new(&data, options.demo));
             let handle = app.handle().clone();
             window.on_window_event(move |event| {
                 if let WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
-                    if let Some(w) = handle.get_webview_window(WINDOW) {
-                        let _ = w.hide();
-                    }
+                    close::requested(&handle);
                 }
             });
             status::watch(app.handle().clone(), started.hub)?;
