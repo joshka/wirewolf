@@ -12,6 +12,8 @@ All notable changes to wirewolf are recorded here. The format is based on
   suggests switching only when a public resolver was clearly faster, and shows both times. When
   they're all slow, it says the delay is probably the connection or a busy machine, with low
   confidence, and leaves `pattern` empty instead of `dns_only`.
+- `wirewolf serve` writes its log to stderr, as documented, instead of stdout. Redirecting stdout
+  to a file no longer puts colour codes in it.
 
 ## [0.3.0] - 2026-12-26
 
