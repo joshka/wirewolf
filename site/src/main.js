@@ -3,7 +3,7 @@ import { path, verdict } from "./render.js"
 const data = JSON.parse(document.getElementById("data").textContent)
 const $ = (id) => document.getElementById(id)
 
-// The fault picker.
+// The scenario picker.
 $("faults").addEventListener("click", (event) => {
   const button = event.target.closest("button")
   if (!button) return
@@ -53,7 +53,7 @@ function draw() {
   for (const i of data.incidents) {
     const main = i.pattern === "isp_down"
     out.push(`<rect class="${i.severity}${main ? " main" : ""}" x="${x(i.minute)}" y="${top}" width="${Math.max(4, x(i.minute + i.minutes) - x(i.minute))}" height="${bottom - top}"/>`)
-    if (main) out.push(`<text class="main" x="${x(i.minute)}" y="16" text-anchor="middle">${clock.format(at(i.minute))}, provider down</text>`)
+    if (main) out.push(`<text class="main" x="${x(i.minute)}" y="16" text-anchor="middle">${clock.format(at(i.minute))}, ISP outage</text>`)
   }
   const marks = hours()
   for (const [minute, label] of width < 700 ? marks.filter((_, i) => i % 2 === 0) : marks) {

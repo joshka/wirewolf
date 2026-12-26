@@ -79,11 +79,11 @@ console.log(`Built site/dist. The demo is ${Math.round(gzipSync(readFileSync(was
 
 function FAULTS() {
   return {
-    wifi_loss: "Wi-Fi drops packets",
-    isp_outage: "Provider goes down",
-    dns_down: "DNS stops answering",
-    captive_portal: "A login page gets in the way",
-    healthy: "Nothing is wrong",
+    wifi_loss: "Local packet loss",
+    isp_outage: "ISP outage",
+    dns_down: "DNS down",
+    captive_portal: "Captive portal",
+    healthy: "Healthy",
   }
 }
 
