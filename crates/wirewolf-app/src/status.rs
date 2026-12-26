@@ -68,13 +68,14 @@ fn build(app: &AppHandle) -> tauri::Result<Tray> {
             &item("quit", "Quit Wirewolf")?,
         ],
     )?;
+    // No `on_menu_event` here: the menu bar's handler gets every menu's events, this one's too,
+    // so a second handler would run each command twice.
     let icon = TrayIconBuilder::with_id("status")
         .icon(Image::from_bytes(WOLF)?)
         .icon_as_template(true)
         .tooltip("Wirewolf")
         .menu(&menu)
         .show_menu_on_left_click(true)
-        .on_menu_event(|app, event| crate::menu::handle(app, event.id().as_ref()))
         .build(app)?;
     Ok(Tray { icon, headline })
 }
