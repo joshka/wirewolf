@@ -6,6 +6,8 @@ All notable changes to wirewolf are recorded here. The format is based on
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-26
+
 ### Added
 
 - The documentation is in the dashboard, under **Docs** (`/docs`). It works while your internet is
@@ -245,7 +247,8 @@ The first release.
 - A user guide, a deployment guide, and a CLI reference generated from `--help`.
 
 
-[Unreleased]: https://github.com/joshka/wirewolf/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/joshka/wirewolf/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/joshka/wirewolf/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/joshka/wirewolf/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/joshka/wirewolf/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/joshka/wirewolf/compare/v0.1.1...v0.2.0
