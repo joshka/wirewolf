@@ -8,7 +8,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 /// The version of the API contract. Bump the minor for additive changes, the major for breaking.
-pub const API_VERSION: &str = "1.12";
+pub const API_VERSION: &str = "1.13";
 
 /// The outcome of a single check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -69,6 +69,23 @@ pub struct Hop {
     /// and in snapshots saved before 1.6.
     #[serde(default)]
     pub interfaces: Vec<Interface>,
+    /// Things worth knowing that aren't faults (API 1.13). They never affect the hop's status
+    /// or the verdict. Empty in snapshots saved before 1.13.
+    #[serde(default)]
+    pub notes: Vec<Note>,
+}
+
+/// A possible risk in how a hop is set up, as opposed to a measured problem (API 1.13).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Note {
+    /// What was noticed and where, in the style of a check name, for example `eth0 eth1 subnet`.
+    pub name: String,
+    /// One line, for example "eth0 and eth1 are both on 192.0.2.0/24".
+    pub summary: String,
+    /// Why it can matter.
+    pub detail: String,
+    /// What to do about it, if anything.
+    pub hint: Option<String>,
 }
 
 /// One physical network port on the host, connected or not.

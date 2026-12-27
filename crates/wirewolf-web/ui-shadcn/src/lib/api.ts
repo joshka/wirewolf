@@ -36,6 +36,16 @@ export interface Hop {
   checks: { name: string; status: Status; detail: string; rtt_ms: number | null }[]
   /** Physical ports, on the host hop only (API 1.6; missing from older servers). */
   interfaces?: Interface[]
+  /** Risks that aren't faults; they never change the status (API 1.13; missing from older servers). */
+  notes?: Note[]
+}
+
+/** A possible risk in how a hop is set up, as opposed to a measured problem (API 1.13). */
+export interface Note {
+  name: string
+  summary: string
+  detail: string
+  hint: string | null
 }
 
 /** A physical network port on the host (API 1.6). */

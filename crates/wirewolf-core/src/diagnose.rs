@@ -218,10 +218,6 @@ fn explain_port(hop: &Hop) -> Option<Explanation> {
             "The link went down and came back, interrupting everything on this host for a moment each time.",
             "Reseat or replace the cable, check the switch port, and turn off Energy-Efficient Ethernet if the switch offers it.",
         ),
-        "subnet" => (
-            "Two connected ports have addresses on the same network, so replies can leave by the wrong port.",
-            "Bond the ports, or unplug or disable the one you don't use.",
-        ),
         _ => return None,
     };
     Some((check.detail.clone(), detail.into(), Some(hint.into())))
@@ -356,6 +352,7 @@ mod path_tests {
             evidence: vec![],
             checks: vec![],
             interfaces: vec![],
+            notes: vec![],
         }
     }
 

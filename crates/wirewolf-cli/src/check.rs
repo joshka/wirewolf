@@ -119,7 +119,7 @@ pub fn exit_code(severity: Severity) -> i32 {
 }
 
 fn print_human(snapshot: &Snapshot) {
-    let text = report::snapshot(snapshot);
+    let text = report::snapshot(snapshot) + &report::notes(snapshot);
     if !std::io::stdout().is_terminal() || std::env::var_os("NO_COLOR").is_some() {
         print!("{text}");
         return;

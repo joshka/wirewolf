@@ -157,6 +157,7 @@ mod tests {
             evidence: vec![],
             checks: std::iter::once(check("System resolver", Some(system_ms))).chain(others.iter().map(|(n, r)| check(n, *r))).collect(),
             interfaces: vec![],
+            notes: vec![],
         };
         let v = diagnose(&[hop]);
         assert_eq!((v.severity, v.blame.as_deref()), (Severity::Degraded, Some("dns")));

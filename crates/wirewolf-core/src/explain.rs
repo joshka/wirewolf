@@ -371,6 +371,7 @@ mod tests {
             evidence: vec![Evidence { key: "method".into(), value: method.into() }],
             checks: vec![],
             interfaces: vec![],
+            notes: vec![],
         }
     }
 

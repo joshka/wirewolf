@@ -116,6 +116,9 @@ pub struct BriefHop {
     pub problems: Vec<(Status, String, String)>,
     /// Checks that don't apply, grouped by reason: `(reason, check names)`.
     pub not_applicable: Vec<(String, Vec<String>)>,
+    /// Risks that aren't faults: what was noticed, why it matters, and what to do.
+    #[serde(default)]
+    pub notes: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -221,6 +224,14 @@ pub fn build(input: Input<'_>, options: &Options) -> Brief {
                 evidence: h.evidence.iter().filter(|e| !SKIP_EVIDENCE.contains(&e.key.as_str())).map(|e| (e.key.clone(), r.text(&e.value))).collect(),
                 problems,
                 not_applicable,
+                notes: h
+                    .notes
+                    .iter()
+                    .map(|n| {
+                        let hint = n.hint.as_deref().map(|h| format!(" {h}")).unwrap_or_default();
+                        r.text(&format!("{}. {}{hint}", n.summary, n.detail))
+                    })
+                    .collect(),
             }
         })
         .collect();
@@ -344,6 +355,9 @@ impl Brief {
             }
             for (reason, names) in &h.not_applicable {
                 line(format!("  n/a: {} — {reason}", names.join(", ")));
+            }
+            for note in &h.notes {
+                line(format!("  note (not a fault): {note}"));
             }
         }
         if !self.targets.is_empty() {

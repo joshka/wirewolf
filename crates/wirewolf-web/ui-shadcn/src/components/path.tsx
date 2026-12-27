@@ -115,6 +115,7 @@ export function PathDiagram({
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
                     {hop.label}
                     {blamed && <CauseBadge severity={severity} />}
+                    {!!hop.notes?.length && <span className="text-xs font-normal text-muted-foreground">{hop.notes.length === 1 ? "1 note" : `${hop.notes.length} notes`}</span>}
                   </span>
                   <span className="truncate font-mono text-xs text-muted-foreground" title={hop.target ?? undefined}>
                     {hop.target ?? "—"}

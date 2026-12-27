@@ -4,7 +4,7 @@
 use std::net::IpAddr;
 
 use wirewolf_core::config::{Limits, Thresholds};
-use wirewolf_core::model::{Check, Evidence, Hop, HopKind, HopMetrics, Interface, Spread, Status};
+use wirewolf_core::model::{Check, Evidence, Hop, HopKind, HopMetrics, Interface, Note, Spread, Status};
 
 /// Everything one probe cycle measured.
 #[derive(Debug, Clone, Default)]
@@ -394,12 +394,13 @@ pub fn host(h: &HostInfo) -> Hop {
         evidence,
         checks,
         interfaces: h.ports.clone(),
+        notes: port_notes(&h.ports),
     }
 }
 
 /// Warnings about the physical ports, one check each. Only ports with a link count: an unplugged
-/// port never warns. Check names end in a rule word (`speed`, `duplex`, `errors`, `flapping`,
-/// `subnet`) that the verdict uses to pick a fix hint.
+/// port never warns. Check names end in a rule word (`speed`, `duplex`, `errors`, `flapping`)
+/// that the verdict uses to pick a fix hint.
 pub fn port_checks(ports: &[Interface], previous: &[Interface]) -> Vec<Check> {
     let mut checks = vec![];
     for p in ports.iter().filter(|p| p.link) {
@@ -425,7 +426,15 @@ pub fn port_checks(ports: &[Interface], previous: &[Interface]) -> Vec<Check> {
             checks.push(check(&format!("{name} flapping"), Status::Warn, format!("{name} lost its link and reconnected {}", plural(flaps, "once", &format!("{flaps} times"))), None));
         }
     }
-    // Two linked ports with addresses in the same IPv4 subnet: replies can leave by the wrong one.
+    checks
+}
+
+/// Risks in how the ports are set up. Nothing here was measured to be wrong, so these are notes
+/// rather than checks, and never degrade the host.
+pub fn port_notes(ports: &[Interface]) -> Vec<Note> {
+    let mut notes = vec![];
+    // Two linked ports with addresses in the same IPv4 subnet: replies can leave by the wrong
+    // one. It can be deliberate, for example a second port that containers use.
     let nets: Vec<(&str, std::net::Ipv4Addr, u8)> = ports
         .iter()
         .filter(|p| p.link)
@@ -433,10 +442,18 @@ pub fn port_checks(ports: &[Interface], previous: &[Interface]) -> Vec<Check> {
         .collect();
     for (i, (a, net, len)) in nets.iter().enumerate() {
         if let Some((b, ..)) = nets[i + 1..].iter().find(|(b, n, l)| b != a && n == net && l == len) {
-            checks.push(check(&format!("{a} {b} subnet"), Status::Warn, format!("{a} and {b} are both on {net}/{len}"), None));
+            notes.push(Note {
+                name: format!("{a} {b} subnet"),
+                summary: format!("{a} and {b} are both on {net}/{len}"),
+                detail: "Replies can leave by the wrong port.".into(),
+                hint: Some(
+                    "First check whether anything uses the second port, such as containers or virtual machines. If nothing does, unplug it. If something does, give the port an address on a different network, or none."
+                        .into(),
+                ),
+            });
         }
     }
-    checks
+    notes
 }
 
 fn plural<'a>(n: u64, one: &'a str, many: &'a str) -> &'a str {
@@ -476,6 +493,7 @@ pub fn gateway(g: &GatewayProbe, h: &HostInfo, internet_ok: bool, downstream_rtt
         evidence,
         checks,
         interfaces: vec![],
+        notes: vec![],
     };
     let Some(addr) = h.gateway else {
         return base(Status::Fail, "no default gateway".into(), HopMetrics::default(), vec![], vec![check("Default route", Status::Fail, "no default gateway", None)]);
@@ -546,6 +564,7 @@ pub fn isp(p: &IspProbe, internet_ok: bool, internet: &Hop, limits: &Thresholds)
         evidence,
         checks: vec![check("First ISP hop", status, detail, None)],
         interfaces: vec![],
+        notes: vec![],
     };
     if !p.traceable {
         evidence.insert(0, ev("method", "inferred from internet reachability (TTL probes need a raw socket)"));
@@ -585,6 +604,7 @@ pub fn isp(p: &IspProbe, internet_ok: bool, internet: &Hop, limits: &Thresholds)
         evidence,
         checks: vec![check("First ISP hop", status, format!("{} answers", p.edge.map(|a| a.to_string()).unwrap_or_else(|| "edge".into())), m.rtt_ms)],
         interfaces: vec![],
+        notes: vec![],
     }
 }
 
@@ -691,6 +711,7 @@ pub fn internet(targets: &[TcpTarget], limits: &Limits) -> Hop {
         evidence: vec![ev("method", format!("TCP :{port} handshake × {} per target", per.unwrap_or(0))), ev("families", families)],
         checks,
         interfaces: vec![],
+        notes: vec![],
     }
 }
 
@@ -756,6 +777,7 @@ pub fn dns(results: &[DnsResult], limits: &Limits) -> Hop {
         evidence: vec![ev("resolvers", if servers.is_empty() { "none".into() } else { servers.join(", ") }), ev("queries", queries(results))],
         checks,
         interfaces: vec![],
+        notes: vec![],
     }
 }
 
@@ -848,6 +870,7 @@ pub fn web(w: &WebResult) -> Hop {
         evidence,
         checks: [portal, tls].into_iter().chain(sites).collect(),
         interfaces: vec![],
+        notes: vec![],
     }
 }
 
@@ -1271,12 +1294,30 @@ mod tests {
     #[test]
     fn two_ports_on_one_subnet() {
         let ports = [port("eth0", true, Some(1000), &["192.0.2.20/24", "169.254.1.1/16"]), port("eth1", true, Some(1000), &["192.0.2.21/24", "169.254.1.2/16"])];
-        let c = port_checks(&ports, &[]);
-        assert_eq!(c.len(), 1);
-        assert_eq!(c[0].detail, "eth0 and eth1 are both on 192.0.2.0/24");
+        let notes = port_notes(&ports);
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0].name, "eth0 eth1 subnet");
+        assert_eq!(notes[0].summary, "eth0 and eth1 are both on 192.0.2.0/24");
+        assert!(notes[0].hint.as_deref().unwrap().starts_with("First check whether anything uses the second port"));
+
+        // It's a risk, not a fault: the host still passes and there's nothing to blame.
+        let mut m = healthy();
+        m.host.ports = ports.to_vec();
+        let path = hops(&m);
+        assert_eq!((path[0].status, path[0].notes.len()), (Status::Pass, 1));
+        assert!(path[0].checks.iter().all(|c| !c.name.ends_with("subnet")));
+        let v = diagnose(&path);
+        assert_eq!((v.severity, v.blame), (Severity::Healthy, None));
+
+        // A measured fault still degrades the host, and the note stays.
+        m.host.ports[1].speed_mbps = Some(100);
+        let path = hops(&m);
+        assert_eq!((path[0].status, path[0].notes.len()), (Status::Warn, 1));
+        assert_eq!(diagnose(&path).headline, "eth1 linked at 100 Mbps");
+
         let ports = [port("eth0", true, Some(1000), &["192.0.2.20/24"]), port("eth1", true, Some(1000), &["198.51.100.4/24"])];
-        assert!(port_checks(&ports, &[]).is_empty());
+        assert!(port_notes(&ports).is_empty());
         let ports = [port("eth0", true, Some(1000), &["192.0.2.20/24"]), port("eth1", false, None, &["192.0.2.21/24"])];
-        assert!(port_checks(&ports, &[]).is_empty());
+        assert!(port_notes(&ports).is_empty());
     }
 }

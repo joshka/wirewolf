@@ -20,6 +20,9 @@ Click a hop in the path or the sidebar to see everything measured there: charts 
 2 days, its individual checks, the facts it found (addresses, ports, MTU), and the incidents that
 blamed it. Targets have the same page.
 
+A note is a possible risk in how something is set up, such as two ports on the same network. It never
+changes the verdict or opens an incident.
+
 The shaded band around the line shows how much pings varied. A steady line in a wide band means
 most pings are fine and some are slow, which you'd notice on a call but not in an average.
 
