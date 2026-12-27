@@ -71,8 +71,7 @@ fn build(app: &AppHandle) -> tauri::Result<Tray> {
     // No `on_menu_event` here: the menu bar's handler gets every menu's events, this one's too,
     // so a second handler would run each command twice.
     let icon = TrayIconBuilder::with_id("status")
-        .icon(Image::from_bytes(WOLF)?)
-        .icon_as_template(true)
+        .icon_templated(Image::from_bytes(WOLF)?)
         .tooltip("Wirewolf")
         .menu(&menu)
         .show_menu_on_left_click(true)
@@ -89,9 +88,8 @@ fn apply(app: &AppHandle, tray: &Tray, snapshot: Option<&Snapshot>, open: usize)
     };
     let headline = snapshot.map_or("Measuring…", |s| s.verdict.headline.as_str());
     if let Ok(image) = Image::from_bytes(bytes) {
-        let _ = tray.icon.set_icon(Some(image));
+        let _ = if template { tray.icon.set_icon_templated(Some(image)) } else { tray.icon.set_icon(Some(image)) };
     }
-    let _ = tray.icon.set_icon_as_template(template);
     let _ = tray.icon.set_title(title);
     let _ = tray.icon.set_tooltip(Some(headline));
     let _ = tray.headline.set_text(headline);
