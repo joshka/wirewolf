@@ -68,3 +68,15 @@ test("the home page is filled in", () => {
   assert.doesNotMatch(html, /\{\{|undefined/)
   assert.equal(html.match(/href="\/demo\/incidents\//g).length, 6)
 })
+
+test("the docs are plain pages whose links work", () => {
+  const read = (path) => readFileSync(join(dist, path, "index.html"), "utf8")
+  const pages = [...readFileSync(join(dist, "sitemap.xml"), "utf8").matchAll(/<loc>https:\/\/[^/]+(\/docs\/[^<]*)<\/loc>/g)].map((m) => m[1])
+  assert.ok(pages.length > 15, `${pages.length} pages`)
+  for (const page of pages) {
+    const html = read(page)
+    assert.doesNotMatch(html, /\{\{\w+\}\}|<script/, page)
+    for (const [, path] of html.matchAll(/href="(\/docs\/[^"#]*)/g)) assert.ok(pages.includes(path), `${page} links to ${path}`)
+  }
+  assert.match(readFileSync(join(dist, "index.html"), "utf8"), /href="\/docs\/"/)
+})

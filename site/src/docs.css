@@ -1,0 +1,15 @@
+/* The website's frame around the documentation. The build appends the dashboard's docs/docs.css,
+   which does the rest using these names for the website's colours. */
+.docs-page {
+  --foreground: var(--ink);
+  --muted-foreground: light-dark(#66666b, #a3a3a8);
+  --border: var(--line);
+  --ring: var(--focus);
+  --docs-mono: "Geist Mono", ui-monospace, monospace;
+}
+.docs-page main { --muted: light-dark(#f5f5f5, #1c1c1c); padding-block: 32px 72px }
+.docs-page header { border-bottom: 0 }
+.docs-page header [aria-current] { color: var(--ink) }
+.skip { position: absolute; left: -999px }
+.skip:focus { left: 12px; top: 12px; z-index: 1; padding: 8px 12px; border-radius: 6px; background: var(--bg) }
+

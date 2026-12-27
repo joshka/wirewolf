@@ -112,7 +112,7 @@ footer p { flex: 1 1 340px; max-width: 72ch; margin-right: auto }
 }
 @media (max-width: 760px) {
   header { gap: 18px }
-  header a[href="#install"] { display: none }
+  header a[href$="#install"] { display: none }
   section { padding-block: 48px }
   .path { grid-template-columns: 1fr; margin-top: 24px }
   .path li { padding: 0 0 18px 46px }
