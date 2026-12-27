@@ -8,7 +8,7 @@ import { bucket, ChartNote, readingNote, smokeLayers, TimeChart } from "@/compon
 import { hopIcon, IconTile } from "@/components/path"
 import { CauseBadge, SeverityPill, StatusPill } from "@/components/status"
 import { RelTime, useNow } from "@/components/time"
-import { ArrowRight } from "lucide-react"
+import { ArrowRight, Info } from "lucide-react"
 import { api, type Hop, type Incident, type Interface, type Sample, type Severity } from "@/lib/api"
 import type { Point } from "@/lib/bucket"
 import { useLive } from "@/lib/live"
@@ -79,6 +79,7 @@ export function HopView({ id, incident: incidentId }: { id: string; incident?: s
     <div className="flex flex-col gap-5">
       {breadcrumb}
       <Header hop={hop} blamed={blamed} severity={source.verdict.severity} at={incident ? source.at : undefined} />
+      <Notes hop={hop} />
       <HopCharts hop={hop} at={incident ? source.at : undefined} />
       {hop.interfaces && hop.interfaces.length > 0 && <Ports hop={hop} ports={hop.interfaces} />}
       <div className="grid gap-4 lg:grid-cols-2">
@@ -136,6 +137,21 @@ function Header({ hop, blamed, severity, at }: { hop: Hop; blamed: boolean; seve
       )}
     </div>
   )
+}
+
+/** Risks that aren't faults: neutral colours, because nothing here was measured to be wrong. */
+function Notes({ hop }: { hop: Hop }) {
+  return hop.notes?.map((n) => (
+    <div key={n.name} role="note" className="flex gap-3 rounded-xl border bg-muted/40 p-4 text-sm">
+      <Info aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      <div className="flex min-w-0 flex-col gap-1">
+        <p className="font-medium">{n.summary}</p>
+        <p className="text-muted-foreground">
+          {n.detail} {n.hint}
+        </p>
+      </div>
+    </div>
+  ))
 }
 
 /** RTT and loss over a chosen range, or over the hour around `at` for incident evidence. */

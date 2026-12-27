@@ -208,7 +208,7 @@ describe("ports", () => {
     expect(portStatus(h, port("eth0", true))).toBe("warn")
     expect(portStatus(h, port("eth1", true))).toBe("pass")
     expect(portStatus(h, port("eth2", false))).toBe("not_applicable")
-    expect(portStatus(hop([["eth0 eth1 subnet", "warn"]]), port("eth1", true))).toBe("warn")
+    expect(portStatus(hop([["eth0 speed", "warn"], ["eth1 duplex", "warn"]]), port("eth1", true))).toBe("warn")
   })
   it("formats speed", () => {
     expect(linkSpeed(port("eth0", true))).toBe("1 Gbps full")

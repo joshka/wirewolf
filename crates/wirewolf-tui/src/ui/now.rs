@@ -486,8 +486,28 @@ pub fn render_hop_detail(app: &App, frame: &mut Frame, area: Rect) {
     );
 
     let table_rows = hop.checks.len().max(hop.evidence.len()) as u16 + 1;
-    let [summary, chart_area, loss_area, tables] = Layout::vertical([
+    // Notes sit under the summary, where there's room for the advice in full.
+    let notes: Vec<Line> = hop
+        .notes
+        .iter()
+        .map(|n| {
+            Line::from(vec![
+                Span::styled("Note ", theme::muted().bold()),
+                Span::styled(format!("{}. ", n.summary), theme::text()),
+                Span::styled(n.detail.as_str(), theme::muted()),
+                Span::raw(" "),
+                Span::styled(n.hint.as_deref().unwrap_or_default(), theme::muted()),
+            ])
+        })
+        .collect();
+    // One row more than the text fills, for uneven line breaks and a gap before the chart.
+    let note_rows: usize = notes
+        .iter()
+        .map(|l| l.width().div_ceil(inner.width.max(1) as usize) + 1)
+        .sum();
+    let [summary, notes_area, chart_area, loss_area, tables] = Layout::vertical([
         Constraint::Length(2),
+        Constraint::Length(note_rows as u16),
         Constraint::Min(6),
         Constraint::Length(1),
         Constraint::Length(table_rows.min(12) + 1),
@@ -518,6 +538,10 @@ pub fn render_hop_detail(app: &App, frame: &mut Frame, area: Rect) {
             Line::from(metrics),
         ]),
         summary,
+    );
+    frame.render_widget(
+        Paragraph::new(notes).wrap(ratatui::widgets::Wrap { trim: true }),
+        notes_area,
     );
 
     // The last hour, as an RTT chart over a loss strip.

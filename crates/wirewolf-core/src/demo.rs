@@ -283,6 +283,7 @@ fn hops(kind: Kind) -> Vec<Hop> {
             port("eth2", false),
             port("eth3", false),
         ],
+        notes: vec![],
     };
 
     // Gateway
@@ -308,6 +309,7 @@ fn hops(kind: Kind) -> Vec<Hop> {
         ],
         checks: vec![check("ICMP echo", if wifi_loss >= 2.0 { Status::Warn } else { Status::Pass }, format!("20 sent, {:.0}% lost", wifi_loss), Some(gw_rtt))],
         interfaces: vec![],
+        notes: vec![],
     };
 
     let isp_down = kind == Kind::IspOutage;
@@ -349,6 +351,7 @@ fn hops(kind: Kind) -> Vec<Hop> {
             isp_metrics.rtt_ms,
         )],
         interfaces: vec![],
+        notes: vec![],
     };
 
     // Internet
@@ -405,6 +408,7 @@ fn hops(kind: Kind) -> Vec<Hop> {
         evidence: vec![ev("method", "TCP :443 handshake × 5 per target"), ev("families", "IPv4 + IPv6")],
         checks: inet_checks,
         interfaces: vec![],
+        notes: vec![],
     };
 
     // DNS
@@ -451,6 +455,7 @@ fn hops(kind: Kind) -> Vec<Hop> {
         evidence: vec![ev("resolvers", "192.168.1.1 (from /etc/resolv.conf)"), ev("query", "example.com A/AAAA")],
         checks: dns_checks,
         interfaces: vec![],
+        notes: vec![],
     };
 
     // Web
@@ -491,6 +496,7 @@ fn hops(kind: Kind) -> Vec<Hop> {
             },
         ],
         interfaces: vec![],
+        notes: vec![],
     };
 
     vec![host, gateway, isp, internet, dns, web]

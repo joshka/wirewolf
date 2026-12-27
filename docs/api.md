@@ -124,7 +124,8 @@ Step      { hop: hop_id | target_id, status, role: cause|collateral|excused|pass
 Hop       { id, kind: host|gateway|isp|internet|dns|web, label, target?, status, summary,
             metrics: { rtt_ms?, jitter_ms?, loss_pct?, ...Spread },
             evidence: [{ key, value }], checks: [{ name, status, detail, rtt_ms? }],
-            interfaces: [Interface] }                                  (interfaces: 1.6)
+            interfaces: [Interface],                                              (1.6)
+            notes: [{ name, summary, detail, hint? }] }                           (1.13)
 Interface { name, via?, default_route, link, wireless, speed_mbps?, duplex: full|half?,
             addresses: [cidr], rx_errors?, tx_errors?, rx_dropped?, tx_dropped?,
             carrier_changes? }                                                    (1.6)
@@ -210,9 +211,12 @@ addresses, as with Synology's `ovs_eth0`, the port is listed as `eth0` with `via
 `link` is false for an unplugged port. Counters are totals since boot, and `null` where the OS
 doesn't expose them (macOS reports no counters or duplex). The host hop warns, with one check
 each, when a connected wired port negotiates below 1 Gbps (`eth0 speed`) or half duplex
-(`eth0 duplex`), when its error counters rise between cycles (`eth0 errors`), when it loses
-its link and reconnects (`eth0 flapping`), and when two connected ports share an IPv4 subnet
-(`eth0 eth1 subnet`). Unplugged ports never warn.
+(`eth0 duplex`), when its error counters rise between cycles (`eth0 errors`), and when it loses
+its link and reconnects (`eth0 flapping`). Unplugged ports never warn.
+
+`notes` (1.13) are possible risks, not measured problems. They never affect the hop's `status` or the
+verdict, and never open an incident. The host has one when two connected ports share an IPv4 subnet
+(`eth0 eth1 subnet`), which was a warning check before 1.13.
 
 Hops always come in path order: `host`, `gateway`, `isp`, `internet`, `dns`, `web`. A
 `skip` hop is collateral damage from an earlier failure. Show it, but de-emphasize it.
@@ -255,7 +259,7 @@ open/close).
 `GET /api/v1/brief` summarizes the network in a few dozen lines for an AI assistant. It covers:
 
 - the verdict
-- each hop in path order, with only its non-passing checks
+- each hop in path order, with only its non-passing checks, and its notes (1.13)
 - user targets
 - the latest 5 incidents
 - per-hop history statistics (p50/p95/max RTT, max loss, non-pass count) over `window`

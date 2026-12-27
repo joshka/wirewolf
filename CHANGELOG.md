@@ -6,6 +6,17 @@ All notable changes to wirewolf are recorded here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- Two network ports on the same subnet no longer make the network "Degraded" or open an incident,
+  because it's a possible risk and not a measured problem. It's now a note on the host. An incident
+  already open for it closes by itself.
+
+### Fixed
+
+- The advice for two ports on the same subnet no longer says to unplug one straight away. It says to
+  check first whether containers or virtual machines use the second port.
+
 ## [0.4.1] - 2026-12-27
 
 ### Changed

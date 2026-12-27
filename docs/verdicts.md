@@ -63,7 +63,11 @@ The network port on this machine works, but badly. The headline names the port a
 - **Errors.** Data arrives corrupted and is sent again. Replace the cable or change ports.
 - **Link going up and down.** Reseat or replace the cable, and turn off Energy-Efficient Ethernet if
   your switch has the option.
-- **Two ports on the same network.** Replies can leave by the wrong port. Unplug one, or bond them.
+
+**Two ports on the same network** is a note on the host, not a fault, so it doesn't change the
+verdict or open an incident. Replies can leave by the wrong port, but the setup may be deliberate.
+First check whether anything uses the second port, such as containers or virtual machines. If nothing
+does, unplug it. If something does, give the port an address on a different network, or none.
 
 ## Can't reach the router
 

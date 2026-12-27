@@ -673,6 +673,22 @@ mod tests {
         assert_eq!(hub.snapshot().unwrap().open_incident, None);
     }
 
+    #[test]
+    fn an_incident_open_at_startup_closes_when_the_path_is_healthy() {
+        // For example, one opened for a finding that a newer version no longer counts as a fault.
+        let before = hub(2, 2);
+        before.publish_snapshot(blamed(0, Severity::Degraded, "host"));
+        before.publish_snapshot(blamed(30, Severity::Degraded, "host"));
+        let after = hub(2, 2);
+        after.load_history(vec![], vec![], before.incidents());
+        after.publish_snapshot(snap(60, Severity::Healthy));
+        after.publish_snapshot(snap(90, Severity::Healthy));
+        let incidents = after.incidents();
+        assert_eq!(incidents.len(), 1);
+        assert_eq!(incidents[0].ended.unwrap().as_second(), 60);
+        assert_eq!(after.snapshot().unwrap().open_incident, None);
+    }
+
     fn blamed(at: i64, severity: Severity, hop: &str) -> Snapshot {
         let mut s = snap(at, severity);
         s.verdict.blame = Some(hop.into());

@@ -125,6 +125,22 @@ fn hop_detail(out: &mut String, hop: &Hop) {
     }
 }
 
+/// Risks that aren't faults, for `wirewolf check`. Empty when there are none. An incident report
+/// leaves them out: it's for the provider, and they're about this machine's setup.
+pub fn notes(snapshot: &Snapshot) -> String {
+    let mut out = String::new();
+    for hop in &snapshot.hops {
+        for note in &hop.notes {
+            let _ = writeln!(out, "\nNote on {}: {}", hop.label, note.summary);
+            let _ = writeln!(out, "{}", note.detail);
+            if let Some(hint) = &note.hint {
+                let _ = writeln!(out, "{hint}");
+            }
+        }
+    }
+    out
+}
+
 /// The target column: collapsed and capped so the summaries stay aligned and readable.
 fn target(hop: &Hop) -> String {
     hop.target.as_deref().map(|t| format::target(t, 40)).unwrap_or_else(|| "-".into())
