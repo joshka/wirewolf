@@ -1,4 +1,4 @@
-# wirewolf dashboard
+# Dashboard development
 
 The dashboard is a React + Vite + shadcn/ui app in `crates/wirewolf-web/ui-shadcn`, embedded in
 the binary and served from `/`. The data it reads is in `docs/api.md`.
@@ -21,6 +21,7 @@ when?** It works on a LAN whose internet is down, so nothing loads from a CDN.
 | `/history` | **History**: the investigation tool. RTT, loss, speed and an events lane on one time axis with a shared crosshair; range presets from 15m to 90d (past two days the charts read hourly summaries and start on p95, so a short blip isn't averaged away; zooming into a window of two days or less shows every sample again), drag to zoom, avg/p95/max, log or linear, and a stats table (last, avg, p95, worst, loss) that doubles as the legend. The view lives in the URL (`?range=6h&hops=gateway,isp&focus=isp&scale=log&agg=avg&from=&to=`) |
 | `/speed` | **Speed**: latest result, run now, and history |
 | `/logs`, `/logs/server` | **Logs**: the activity timeline, and the server's recent log lines with level, search, and the live log filter (writers only) |
+| `/docs`, `/docs/<page>` | **Docs**: the user documentation, readable without signing in |
 | `/settings` | **Settings**: the effective config and where each value came from, editable when the server allows writes |
 
 The sidebar holds the logo, the theme and collapse toggles, the live state and host, the
@@ -81,6 +82,18 @@ One thing gets attention at a time; everything else is quiet. Design at laptop w
 
 - **Type:** Geist Sans and Geist Mono, bundled. Mono is for targets, addresses, and
   evidence values. Numbers use tabular figures.
+
+## Documentation and help links
+
+`docs/pages.ts` in the dashboard lists which files in the repo's `docs/` are user pages, their order,
+and their addresses. `docs/render.ts` turns them into HTML when the dashboard is built, with the
+navigation around them, and `docs/docs.css` styles them. The [website](website.md) uses the same three
+files, so both always match. A link to a page or heading that doesn't exist fails the build. Links to
+other files in `docs/` go to GitHub.
+
+Every page header and settings section has a question mark that opens the part of the docs about it, and
+a verdict links to its section of [Reading verdicts](verdicts.md). The targets are in `src/lib/help.ts`,
+and a test checks that each one exists.
 
 ## Developing
 

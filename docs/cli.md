@@ -1,10 +1,11 @@
-# wirewolf command line reference
+# Command line
 
 <!-- Generated from `--help` by crates/wirewolf-cli/tests/cli_reference.rs. Don't edit by hand:
      run `WIREWOLF_BLESS=1 cargo test -p wirewolf-cli --test cli_reference`. -->
 
 Every flag that names an environment variable can be set with it instead. Flags and env vars
-override `wirewolf.toml`; see [the guide](guide.md#configuration) for how the config is loaded.
+override `wirewolf.toml`; see [Configuration](configuration.md) for how the config is loaded, and
+[In the terminal](terminal.md) for what the commands are for.
 
 ## `wirewolf`
 
@@ -26,6 +27,8 @@ Options:
 
   -V, --version
           Print version
+
+Docs: https://wirewolf.joshka.net/docs/, or /docs on a running server
 ```
 
 ## `wirewolf serve`

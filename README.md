@@ -151,7 +151,7 @@ and drag Wirewolf to Applications.
 The app isn't notarized, so macOS blocks it the first time. Open it, close the warning, then click
 Open Anyway in System Settings → Privacy & Security.
 
-[docs/app.md](docs/app.md) has the rest, including how to build it yourself.
+[docs/app.md](docs/app.md) has the rest.
 
 <img src="https://github.com/joshka/wirewolf/releases/download/v0.3.0/mac-app.png" width="600" alt="The Mac app: the same dashboard in a native window, showing a healthy network">
 
@@ -180,13 +180,14 @@ edit it when you're allowed to.
 
 ## Documentation
 
-- [User guide](docs/guide.md): concepts, reading verdicts, configuration, the CLI and TUI, speed
-  tests, the AI brief, and troubleshooting
-- [Deploying](docs/deploy.md): Docker, sign-in, reverse proxies, and who can see what
-- [CLI reference](docs/cli.md): every command and flag
-- [API](docs/api.md): the JSON and SSE API the dashboard and TUI use
-- [Dashboard](docs/ui.md): the pages and how to develop the UI
-- [Design](docs/design.md): why wirewolf works the way it does
+The docs are at [wirewolf.joshka.net/docs](https://wirewolf.joshka.net/docs/), and in the dashboard
+under **Docs**, where they work while your internet is down. The files are in [docs/](docs/README.md):
+
+- [Getting started](docs/guide.md) and [reading verdicts](docs/verdicts.md)
+- [Installing on a server](docs/deploy.md), [configuration](docs/configuration.md), and
+  [sign-in](docs/sign-in.md)
+- [Command line](docs/cli.md), [config file](docs/config.md), and [API](docs/api.md) reference
+- [Dashboard development](docs/ui.md) and [design](docs/design.md): how wirewolf is built, and why
 - [Changelog](CHANGELOG.md) and [contributing](CONTRIBUTING.md)
 
 ## License

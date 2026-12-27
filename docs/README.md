@@ -1,16 +1,43 @@
 # wirewolf documentation
 
-Start with the [project README](../README.md) for what wirewolf is and how to install it.
+The same pages are at [wirewolf.joshka.net/docs](https://wirewolf.joshka.net/docs/), and in the
+dashboard under **Docs**, where they work without an internet connection.
 
-- [User guide](guide.md): how wirewolf models your network, reading verdicts, configuration,
-  the CLI and TUI, speed tests, the AI brief, and troubleshooting
-- [Deploying](deploy.md): Docker, sign-in, reverse proxies, and who can see and change what
-- [CLI reference](cli.md): every command and flag, generated from `--help`
+**Start here**
+
+- [Getting started](guide.md)
+- [Reading verdicts](verdicts.md): what each one means, and what to try
+- [How wirewolf works](concepts.md)
+- [Troubleshooting](troubleshooting.md)
+
+**Using wirewolf**
+
+- [The dashboard](dashboard.md)
+- [Incidents and reports](incidents.md)
+- [Speed tests](speed-tests.md)
+- [Notifications](notifications.md)
+- [Ask an AI](ask-ai.md)
+- [Logs](logs.md)
+- [In the terminal](terminal.md)
+
+**Setting up**
+
+- [Installing on a server](deploy.md): Docker, Homebrew, and systemd
+- [The Mac app](app.md)
+- [Configuration](configuration.md)
+- [Sign-in and access](sign-in.md)
+- [Integrations](integrations.md): Prometheus and Home Assistant
+
+**Reference**
+
+- [Config file](config.md): every setting
+- [Command line](cli.md): every command and flag
 - [API](api.md): the JSON and server-sent events API
-- [Dashboard](ui.md): the dashboard's pages, and developing it
-- [Desktop app](app.md): the Mac app: installing or building it, its menus and shortcuts, the
-  status item, and notifications
-- [Releasing the Mac app](releasing-the-app.md): building, signing, and uploading the `.dmg`
+
+**Working on wirewolf** (these are only in the repository)
+
 - [Design](design.md): the ideas behind wirewolf, its prior art, and how the code is laid out
-- [Website](website.md): the home page and the demo that runs in the browser, and deploying them
-- [GitHub Actions maintenance](github-actions.md): adding or updating an action in CI
+- [Dashboard development](ui.md): its pages, its visual style, and running it
+- [Website](website.md): the home page, the demo, and the docs, and deploying them
+- [Building and releasing the Mac app](releasing-the-app.md)
+- [GitHub Actions maintenance](github-actions.md)

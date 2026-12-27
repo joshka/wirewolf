@@ -1,4 +1,4 @@
-# The desktop app
+# The Mac app
 
 wirewolf is also a Mac app. It is the same server and dashboard as `wirewolf serve`, running
 inside a native window, with the things a Mac app is expected to have: a menu bar, keyboard
@@ -8,7 +8,7 @@ served on a random loopback port that only the app can reach, so there is no sig
 
 Use it when wirewolf should watch the network from the machine you sit at. For a box that
 watches around the clock (a NAS, a Raspberry Pi, a home server) and a dashboard you open from
-anywhere, see [Deploying](deploy.md).
+anywhere, see [Installing on a server](deploy.md).
 
 ## Installing
 
@@ -33,30 +33,7 @@ Apple describes this in
 [Safely open apps on your Mac](https://support.apple.com/en-us/102445). Since macOS 15,
 Control-click → Open no longer gets past the block.
 
-## Building
-
-The app is built from the repo with [Tauri](https://tauri.app) 3, which is in alpha, so the
-CLI version is pinned; it isn't on crates.io.
-
-```sh
-cargo install tauri-cli --version 3.0.0-alpha.5
-cd crates/wirewolf-app
-cargo tauri build
-```
-
-That needs Rust, Node, and pnpm (the dashboard is built along the way, as for `wirewolf-web`).
-The result is `target/release/bundle/macos/Wirewolf.app` and a `.dmg` beside it, in
-`target/release/bundle/dmg/`. An app you build yourself opens normally on the same Mac.
-
-A build from this repo's workflow artifacts is blocked like any other download, and
-[opened the same way](#opening-it-the-first-time). [Releasing the Mac app](releasing-the-app.md) is
-about the `.dmg` on a release.
-
-For a quick run without a bundle, `cargo run -p wirewolf-app` (or `cargo tauri dev`) starts the
-app from the build directory. Notifications need a bundle, so they are the one thing that
-doesn't work this way. `cargo run -p wirewolf-app -- --demo` shows scripted data instead of
-probing the network, with `--scenario <id>` to pick the scene (`healthy`, `isp-outage`, …, the
-same ids as `wirewolf serve --demo`).
+To build it yourself, see [Building the Mac app](releasing-the-app.md#building).
 
 ## The window
 
@@ -88,7 +65,8 @@ The window follows it, so the sidebar's translucency and the system dialogs matc
 | View | Toggle Sidebar | ⌘B |
 | View | Reload | ⌘R |
 | View | Enter Full Screen | ⌃⌘F |
-| Help | Wirewolf Help, Report an Issue | |
+| Help | Wirewolf Help (these pages) | ⌘? |
+| Help | Report an Issue | |
 
 **Copy Brief for AI** copies the same prompt and brief as the dashboard's "Ask an AI" button,
 with public addresses redacted, ready to paste into an assistant. **Launch at Login** registers
@@ -118,7 +96,7 @@ the app can also send; use those for a phone or a chat channel.
 ## Local Network access
 
 macOS may ask whether Wirewolf can find devices on your local network. Allow it if you watch
-[targets](guide.md#targets) on your own network, such as a NAS or a printer: without it, macOS blocks the
+[targets](configuration.md#targets) on your own network, such as a NAS or a printer: without it, macOS blocks the
 connections and Wirewolf can't check them. To change your answer, go to System Settings → Privacy &
 Security → Local Network.
 
@@ -128,7 +106,7 @@ Settings and history live in `~/Library/Application Support/net.joshka.wirewolf/
 `wirewolf.toml`, which Settings writes (there is no file until you change something), and
 `wirewolf.db`, the SQLite history. The paths, and the address the server listens on, are set by
 the app, so Settings shows them but can't change them. Everything else in the
-[configuration](guide.md#configuration) applies, and the file can be edited by hand while the
+[configuration](configuration.md) applies, and the file can be edited by hand while the
 app is closed.
 
 To remove the app, delete `Wirewolf.app`, that directory, and, if Launch at Login was on,
@@ -142,5 +120,5 @@ To remove the app, delete `Wirewolf.app`, that directory, and, if Launch at Logi
 - There is no sign-in, and the `[auth]` and `server.listen` settings are ignored.
 - `wirewolf tui` and `wirewolf check --url` can't reach the app's server, since its port changes
   each launch.
-- The probes are the same, with the same needs: see [Troubleshooting](guide.md#troubleshooting)
+- The probes are the same, with the same needs: see [Troubleshooting](troubleshooting.md)
   if the host hop reports that ICMP isn't available.

@@ -8,4 +8,4 @@ Fixes go into the latest release; older versions don't get backports.
 
 By default, anyone who can reach wirewolf's port can read the dashboard, and nobody can change
 settings until sign-in is configured. See
-[Who can see and change what](docs/deploy.md#who-can-see-and-change-what) for what's intended.
+[Who can see and change what](docs/sign-in.md#who-can-see-and-change-what) for what's intended.
