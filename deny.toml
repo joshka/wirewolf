@@ -19,6 +19,8 @@ ignore = [
     { id = "RUSTSEC-2026-0370", reason = "zvariant via zbus and ksni: Linux-only tray icon" },
     { id = "RUSTSEC-2026-0371", reason = "zbus_names via zbus and ksni: Linux-only tray icon" },
     { id = "RUSTSEC-2026-0372", reason = "zvariant_derive via zbus and ksni: Linux-only tray icon" },
+    # Fixed in zbus 6.9, but ksni, ashpd, notify-rust, and the Tauri plugins still need zbus 5.
+    { id = "RUSTSEC-2026-0724", reason = "zbus via Tauri's Linux-only tree: not in the Mac app or the server" },
 ]
 
 [licenses]
