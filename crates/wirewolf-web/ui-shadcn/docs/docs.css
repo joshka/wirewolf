@@ -1,0 +1,81 @@
+/*
+ * The documentation, in the dashboard and on the website. Plain CSS on the dashboard's theme
+ * variables; the website defines the same names (site/src/docs.css).
+ *
+ * Layout: navigation | article | contents. Below 1400px the contents move into the navigation,
+ * under the current page; below 1024px the navigation folds into a menu above the article.
+ */
+.docs { display: grid; grid-template-columns: 200px minmax(0, 1fr) 190px; gap: 48px; font-size: 15px; line-height: 1.65 }
+.docs ul { list-style: none; margin: 0; padding: 0 }
+.docs :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px }
+
+.docs-nav, .docs-toc { position: sticky; top: var(--docs-top, 24px); align-self: start; max-height: calc(100dvh - var(--docs-top, 24px) - 24px); overflow-y: auto; font-size: 14px; line-height: 1.4 }
+.docs-nav h2, .docs-toc h2, .docs-menu h2 { margin: 0 0 4px; padding: 0 10px; font-size: 13px; font-weight: 600; letter-spacing: 0 }
+.docs-nav ul + h2, .docs-menu ul + h2 { margin-top: 20px }
+.docs :is(.docs-nav, .docs-toc, .docs-menu) li > a { display: block; padding: 5px 10px; border-radius: 6px; color: var(--muted-foreground); text-decoration: none }
+.docs :is(.docs-nav, .docs-toc, .docs-menu) li > a:hover { color: var(--foreground) }
+.docs :is(.docs-nav, .docs-menu) a[aria-current="page"] { background: var(--muted); color: var(--foreground); font-weight: 500 }
+.docs :is(.docs-nav, .docs-toc) :focus-visible { outline-offset: -2px }
+.docs .docs-inline-toc { margin: 4px 0 6px 10px; border-left: 1px solid var(--border); font-size: 13px }
+.docs :is(.docs-nav, .docs-toc, .docs-menu) code { font-size: .93em }
+
+.docs-menu { display: none; border: 1px solid var(--border); border-radius: 8px }
+.docs-menu summary { padding: 11px 14px; font-weight: 500; cursor: pointer }
+.docs-menu summary span { color: var(--muted-foreground); font-weight: 400 }
+.docs-menu nav { padding: 6px 6px 12px }
+.docs-menu .docs-inline-toc { display: none }
+.docs .docs-menu li > a { padding-block: 10px }
+
+/* Text keeps a readable line; tables and code use the full column. */
+.docs-article > * { margin: 0 }
+.docs-article > * + * { margin-top: 16px }
+.docs-article > :is(p, ul, ol) { max-width: 74ch; text-wrap: pretty }
+.docs-article h1 { font-size: 28px; line-height: 1.2; font-weight: 650; letter-spacing: -.02em }
+.docs-article h1 + p { color: var(--muted-foreground); font-size: 16px }
+.docs-article h2 { margin-top: 44px; font-size: 20px; line-height: 1.3; font-weight: 650; letter-spacing: -.015em }
+.docs-article h3 { margin-top: 28px; font-size: 16px; line-height: 1.4; font-weight: 600; letter-spacing: 0 }
+.docs-article :is(h2, h3) { scroll-margin-top: var(--docs-top, 24px) }
+.docs-article :is(h2, h3) + * { margin-top: 10px }
+.docs-article a { color: inherit; text-decoration: underline; text-decoration-color: var(--muted-foreground); text-underline-offset: 3px }
+.docs-article a:hover { text-decoration-color: currentColor }
+.docs-article .docs-anchor { margin-left: 8px; color: var(--muted-foreground); font-weight: 400; text-decoration: none; opacity: 0 }
+.docs-article :is(h2, h3):hover .docs-anchor, .docs-article .docs-anchor:focus-visible { opacity: 1 }
+.docs-article ul { padding-left: 20px; list-style: disc }
+.docs-article ol { padding-left: 22px; list-style: decimal }
+.docs-article li + li { margin-top: 6px }
+.docs-article li::marker { color: var(--muted-foreground) }
+.docs-article :is(strong, b) { font-weight: 600 }
+.docs-article code { font-family: var(--docs-mono); font-size: 13px }
+.docs-article :not(pre) > code { padding: 2px 5px; border-radius: 5px; background: var(--muted); overflow-wrap: anywhere }
+.docs-article td code { overflow-wrap: break-word }
+.docs-article :is(h1, h2, h3) > code { padding: 0; background: none; font-size: .92em }
+.docs-article pre { padding: 14px 16px; border-radius: 8px; background: var(--muted); line-height: 1.6; overflow-x: auto }
+.docs-article pre .hljs-comment { color: var(--muted-foreground) }
+.docs-article pre :is(.hljs-attr, .hljs-variable) { color: var(--code-name) }
+.docs-article pre .hljs-string { color: var(--code-string) }
+.docs-article pre :is(.hljs-number, .hljs-literal) { color: var(--code-value) }
+.docs-article pre :is(.hljs-section, .hljs-title, .hljs-keyword) { color: var(--code-heading) }
+.docs-table { overflow-x: auto }
+.docs-article table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.5 }
+.docs-article :is(th, td) { padding: 10px 24px 10px 0; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top }
+.docs-article :is(th, td):last-child { padding-right: 0 }
+.docs-article th { color: var(--muted-foreground); font-size: 13px; font-weight: 500 }
+
+.docs-article .docs-steps { display: flex; justify-content: space-between; gap: 16px; margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--border) }
+.docs-steps a { font-weight: 500; text-decoration: none }
+.docs-steps a:hover { text-decoration: underline }
+.docs-steps small { display: block; color: var(--muted-foreground); font-size: 13px; font-weight: 400 }
+.docs-steps a:last-child { text-align: right }
+
+@media (min-width: 1400px) { .docs-inline-toc { display: none } }
+@media (max-width: 1399px) {
+  .docs { grid-template-columns: 200px minmax(0, 1fr); gap: 40px }
+  .docs-toc { display: none }
+}
+@media (max-width: 1023px) {
+  .docs { grid-template-columns: minmax(0, 1fr); gap: 24px }
+  .docs-nav { display: none }
+  .docs-menu { display: block }
+  .docs-article :is(th, td) { padding-right: 16px }
+}
+@media print { .docs-nav, .docs-menu, .docs-toc, .docs-steps, .docs-anchor { display: none !important } .docs { display: block } }

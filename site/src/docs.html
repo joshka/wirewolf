@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{title}} · wirewolf docs</title>
+    <meta name="description" content="{{description}}" />
+    <link rel="canonical" href="{{url}}" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="{{url}}" />
+    <meta property="og:title" content="{{title}} · wirewolf docs" />
+    <meta property="og:description" content="{{description}}" />
+    <meta property="og:image" content="{{origin}}/og.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preload" href="/geist.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/docs.css" />
+  </head>
+  <body class="docs-page">
+    <a class="skip" href="#content">Skip to content</a>
+    <header class="wrap">
+      <a class="logo" href="/"><img src="/favicon.svg" alt="" width="28" height="28" />wirewolf</a>
+      <a href="/#install">Install</a>
+      <a href="/docs/" aria-current="true">Docs</a>
+      <a href="/demo/">Demo</a>
+      <a href="{{repo}}">GitHub</a>
+    </header>
+    <main class="wrap" id="content">
+{{html}}
+    </main>
+    <footer>
+      <div class="wrap">
+        <p>These pages are for wirewolf {{version}}. They’re also in the dashboard under Docs, matching the version you run.</p>
+        <a href="{{source}}">Edit this page</a>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -1,30 +1,51 @@
-//! Keeps `docs/cli.md` in step with `--help`.
+//! Keeps `docs/cli.md` in step with `--help`, and `docs/config.md` with the default config.
 //!
-//! The reference is generated from the clap definitions. When a flag or help text changes, this
-//! test fails; regenerate the page with `WIREWOLF_BLESS=1 cargo test -p wirewolf-cli --test
+//! When a flag, help text, or default changes, these tests fail; regenerate the pages with `WIREWOLF_BLESS=1 cargo test -p wirewolf-cli --test
 //! cli_reference`.
 
 use std::path::Path;
 
 use clap::CommandFactory;
 use wirewolf_cli::Cli;
+use wirewolf_core::config::DEFAULT_TOML;
 
 const HEADER: &str = "\
-# wirewolf command line reference
+# Command line
 
 <!-- Generated from `--help` by crates/wirewolf-cli/tests/cli_reference.rs. Don't edit by hand:
      run `WIREWOLF_BLESS=1 cargo test -p wirewolf-cli --test cli_reference`. -->
 
 Every flag that names an environment variable can be set with it instead. Flags and env vars
-override `wirewolf.toml`; see [the guide](guide.md#configuration) for how the config is loaded.
+override `wirewolf.toml`; see [Configuration](configuration.md) for how the config is loaded, and
+[In the terminal](terminal.md) for what the commands are for.
+";
+
+const CONFIG_HEADER: &str = "\
+# Config file
+
+<!-- Generated from crates/wirewolf-core/src/default.toml by
+     crates/wirewolf-cli/tests/cli_reference.rs. Don't edit by hand: run
+     `WIREWOLF_BLESS=1 cargo test -p wirewolf-cli --test cli_reference`. -->
+
+Every setting in `wirewolf.toml`, with its default. Your file needs only the ones you change. See
+[Configuration](configuration.md) for where the file goes, and what overrides it.
 ";
 
 #[test]
 fn cli_reference_matches_help() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/cli.md");
-    let expected = render();
+    check("cli.md", &render());
+}
+
+#[test]
+fn config_reference_matches_the_defaults() {
+    check("config.md", &render_config());
+}
+
+/// Compares a generated page with the one in `docs/`, or writes it when `WIREWOLF_BLESS` is set.
+fn check(page: &str, expected: &str) {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs").join(page);
     if std::env::var_os("WIREWOLF_BLESS").is_some() {
-        std::fs::write(&path, &expected).unwrap();
+        std::fs::write(&path, expected).unwrap();
         return;
     }
     let Ok(actual) = std::fs::read_to_string(&path) else {
@@ -33,9 +54,34 @@ fn cli_reference_matches_help() {
     };
     assert!(
         actual == expected,
-        "docs/cli.md is out of date with `--help`. Regenerate it with \
+        "docs/{page} is out of date. Regenerate it with \
          `WIREWOLF_BLESS=1 cargo test -p wirewolf-cli --test cli_reference`."
     );
+}
+
+/// One section per table of the default config, so the page has a heading to link to for each.
+fn render_config() -> String {
+    let mut out = String::from(CONFIG_HEADER);
+    let mut body = String::new();
+    let mut title = "General".to_string();
+    let mut flush = |title: &str, body: &str| {
+        if !body.trim().is_empty() {
+            out.push_str(&format!("\n## {title}\n\n```toml\n{}\n```\n", body.trim()));
+        }
+    };
+    for line in DEFAULT_TOML.lines() {
+        // Subtables such as [thresholds.dns] and [[dns.resolvers]] stay with their parent.
+        let table = line.strip_prefix('[').and_then(|l| l.split(']').next()).filter(|t| !t.starts_with('[') && !t.contains('.'));
+        if let Some(table) = table {
+            flush(&title, &body);
+            title = format!("`[{table}]`");
+            body.clear();
+        }
+        body.push_str(line);
+        body.push('\n');
+    }
+    flush(&title, &body);
+    out
 }
 
 fn render() -> String {

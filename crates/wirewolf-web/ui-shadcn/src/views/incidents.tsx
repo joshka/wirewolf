@@ -21,6 +21,8 @@ import { UptimeStrip } from "@/components/uptime"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { PatternChip } from "@/components/pattern"
 import { groupByPattern, patternInfo } from "@/lib/patterns"
+import { HELP } from "@/lib/help"
+import { HelpIcon } from "@/components/help"
 
 export function IncidentsView() {
   const incidents = useLive((s) => s.incidents)
@@ -37,7 +39,7 @@ export function IncidentsView() {
   }
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Incidents" description="Every period the network was degraded or down, open ones first. Each keeps the evidence from its worst moment.">
+      <PageHeader title="Incidents" help={HELP.incidents} description="Every period the network was degraded or down, open ones first. Each keeps the evidence from its worst moment.">
         <div className="flex flex-wrap gap-2">
           <a href={href({ name: "report" })} onClick={onLinkClick} className={buttonVariants({ variant: "outline", size: "sm" })}>
             <FileText aria-hidden />
@@ -231,7 +233,10 @@ export function IncidentView({ id }: { id: string }) {
       {back}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <SeverityPill severity={incident.severity} />
+          <div className="flex items-center gap-2">
+            <SeverityPill severity={incident.severity} />
+            <HelpIcon to={HELP.incident} about="incidents" />
+          </div>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight text-balance">{incident.headline}</h1>
           <p className="tabular-nums mt-1 text-sm text-muted-foreground">
             {absolute(incident.started)} → {incident.ended ? absolute(incident.ended) : "ongoing"} ({duration(incident.started, incident.ended, now)})

@@ -7,6 +7,7 @@ import { createHash } from "node:crypto"
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { gzipSync } from "node:zlib"
+import { PAGES } from "../crates/wirewolf-web/ui-shadcn/docs/pages.ts"
 import { incidents, path, verdict } from "./src/render.js"
 
 const ORIGIN = "https://wirewolf.joshka.net"
@@ -25,6 +26,8 @@ rmSync(dist, { recursive: true, force: true })
 
 // The dashboard, exactly as the server embeds it but served from /demo/.
 if (!existsSync(join(ui, "node_modules"))) run("pnpm", ["install", "--frozen-lockfile"], ui)
+// Not imported at the top: it needs a package that the line above installs.
+const { renderDocs } = await import("../crates/wirewolf-web/ui-shadcn/docs/render.ts")
 run("pnpm", ["exec", "vite", "build", "--base", "/demo/", "--outDir", join(dist, "demo"), "--logLevel", "warn"], ui)
 
 // The demo server, as WebAssembly.
@@ -73,9 +76,38 @@ const fonts = join(ui, "node_modules/@fontsource-variable")
 cpSync(join(fonts, "geist/files/geist-latin-wght-normal.woff2"), join(dist, "geist.woff2"))
 cpSync(join(fonts, "geist-mono/files/geist-mono-latin-wght-normal.woff2"), join(dist, "geist-mono.woff2"))
 
+buildDocs()
+
 writeFileSync(join(dist, "_headers"), headers())
 writeFileSync(join(dist, "_redirects"), redirects())
 console.log(`Built site/dist. The demo is ${Math.round(gzipSync(readFileSync(wasm)).length / 1024)} KB gzipped.`)
+
+/** The same documentation the dashboard has, as plain pages that need no script. */
+function buildDocs() {
+  const template = readFileSync(join(site, "src/docs.html"), "utf8")
+  const attribute = (s) => s.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;")
+  const address = (slug) => (slug ? `/docs/${slug}/` : "/docs/")
+  const version = output("cargo", ["pkgid", "--locked", "-p", "wirewolf"]).split(/[@#]/).pop()
+  const docs = renderDocs(address)
+  for (const doc of docs) {
+    const values = {
+      origin: ORIGIN,
+      repo: REPO,
+      version,
+      url: ORIGIN + address(doc.slug),
+      title: attribute(doc.title),
+      description: attribute(doc.description),
+      source: `${REPO}/blob/main/docs/${PAGES.find((p) => p.slug === doc.slug).file}`,
+      html: doc.html,
+    }
+    mkdirSync(join(dist, "docs", doc.slug), { recursive: true })
+    writeFileSync(join(dist, "docs", doc.slug, "index.html"), template.replace(/\{\{(\w+)\}\}/g, (_, key) => values[key] ?? fail(`no value for {{${key}}}`)))
+  }
+  writeFileSync(join(dist, "docs.css"), readFileSync(join(site, "src/docs.css"), "utf8") + readFileSync(join(ui, "docs/docs.css"), "utf8"))
+  const urls = ["/", ...docs.map((d) => address(d.slug))].map((u) => `  <url><loc>${ORIGIN}${u}</loc></url>`)
+  writeFileSync(join(dist, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`)
+  writeFileSync(join(dist, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${ORIGIN}/sitemap.xml\n`)
+}
 
 function FAULTS() {
   return {
@@ -147,6 +179,8 @@ function headers() {
   Referrer-Policy: strict-origin-when-cross-origin
 /
   Content-Security-Policy: ${policy("")}
+/docs/*
+  Content-Security-Policy: ${policy("")}
 /demo/*
   Content-Security-Policy: ${policy(` 'wasm-unsafe-eval'${hashes.join("")}`)}
 /demo/assets/*
@@ -156,7 +190,7 @@ function headers() {
 
 /** The dashboard's own routes (src/lib/router.ts), so a reload or a shared link reaches it. */
 function redirects() {
-  return ["history", "incidents", "incidents/*", "path/*", "speed", "settings", "logs", "logs/*", "report"].map((r) => `/demo/${r} /demo/ 200\n`).join("")
+  return ["history", "incidents", "incidents/*", "path/*", "speed", "settings", "logs", "logs/*", "report", "docs", "docs/*"].map((r) => `/demo/${r} /demo/ 200\n`).join("")
 }
 
 function replaceOnce(text, from, to) {

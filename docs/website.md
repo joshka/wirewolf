@@ -1,7 +1,7 @@
 # Website
 
-The website is a home page and the dashboard running on scripted data at `/demo/`, so people can
-try wirewolf without installing it. It is static files: no server runs, and the demo stays in the
+The website is a home page, the user documentation at `/docs/`, and the dashboard running on scripted
+data at `/demo/`, so people can try wirewolf without installing it. It is static files: no server runs, and the demo stays in the
 visitor's browser. Cloudflare adds its [Web Analytics](https://developers.cloudflare.com/web-analytics/)
 script to count visits.
 
@@ -18,6 +18,13 @@ A link can choose the scene: `/demo/?scenario=dns_down`. The ids are those of
 
 `site/demo/api.js` maps each request to the demo. When the dashboard starts using a new endpoint,
 add it there, with a method in `crates/wirewolf-demo` if it needs one.
+
+## The documentation
+
+`/docs/` has the same pages as the dashboard's **Docs**, from the same Markdown and renderer (see
+[Documentation and help links](ui.md#documentation-and-help-links)). Here each one is a plain HTML file
+that needs no script, so it loads quickly and search engines can read it. `site/src/docs.html` is the
+frame around them. Deploy the site after each release, so it describes the version people install.
 
 ## Building
 

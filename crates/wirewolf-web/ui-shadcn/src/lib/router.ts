@@ -16,6 +16,7 @@ export type Route =
   | { name: "settings" }
   | { name: "logs"; tab?: "server" }
   | { name: "report" }
+  | { name: "docs"; page?: string }
   | { name: "hop"; id: string; incident?: string } // incident: show that incident's evidence
 
 export function parse(pathname: string, search = ""): Route {
@@ -37,6 +38,8 @@ export function parse(pathname: string, search = ""): Route {
       return { name: "settings" }
     case "report":
       return { name: "report" }
+    case "docs":
+      return parts[1] ? { name: "docs", page: parts[1] } : { name: "docs" }
     case "logs":
       return parts[1] === "server" ? { name: "logs", tab: "server" } : { name: "logs" }
     default:
@@ -56,12 +59,17 @@ export function href(route: Route): string {
       return `${BASE}/incidents/${encodeURIComponent(route.id)}`
     case "hop":
       return `${route.incident ? href({ name: "incident", id: route.incident }) : BASE}/path/${encodeURIComponent(route.id)}`
+    case "docs":
+      return `${BASE}/docs${route.page ? `/${route.page}` : ""}`
     case "logs":
       return `${BASE}/logs${route.tab ? `/${route.tab}` : ""}`
     default:
       return `${BASE}/${route.name}`
   }
 }
+
+/** The address of a part of the docs, given as `page#heading`. */
+export const docsHref = (to: string) => `${BASE}/docs/${to}`
 
 const listeners = new Set<() => void>()
 const notify = () => listeners.forEach((l) => l())
@@ -84,10 +92,10 @@ export function blockNavigation(b: Blocker | null) {
  * entry instead of adding one, for controls that only change the query.
  */
 export function navigate(to: string, { force = false, replace = false } = {}) {
-  if (to === here()) return
+  if (to === here() + location.hash) return
   if (!force && blocker?.(to)) return
   history[replace ? "replaceState" : "pushState"](null, "", to)
-  shown = to
+  shown = here()
   if (!replace) window.scrollTo({ top: 0 })
   notify()
 }

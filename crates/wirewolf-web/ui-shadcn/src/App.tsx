@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo } from "react"
-import { Activity, ChartLine, Flag, Gauge, ScrollText, Settings, type LucideIcon } from "lucide-react"
+import { Activity, BookOpen, ChartLine, Flag, Gauge, ScrollText, Settings, type LucideIcon } from "lucide-react"
 import { ThemeProvider, useTheme } from "next-themes"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -20,7 +20,9 @@ import {
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { hopIcon } from "@/components/path"
+import { HelpLink } from "@/components/help"
 import { StatusIcon } from "@/components/status"
+import { HELP } from "@/lib/help"
 import { statusLabel } from "@/lib/format"
 import { AccountControl, LiveIndicator, ScenarioSwitcher, ThemeToggle } from "@/components/chrome"
 import { loadSession, signIn, useSession } from "@/lib/session"
@@ -41,6 +43,7 @@ const SpeedView = lazy(() => import("@/views/speed").then((m) => ({ default: m.S
 const SettingsView = lazy(() => import("@/views/settings").then((m) => ({ default: m.SettingsView })))
 const LogsView = lazy(() => import("@/views/logs").then((m) => ({ default: m.LogsView })))
 const ReportView = lazy(() => import("@/views/report").then((m) => ({ default: m.ReportView })))
+const DocsView = lazy(() => import("@/views/docs").then((m) => ({ default: m.DocsView })))
 const HopView = lazy(() => import("@/views/hop").then((m) => ({ default: m.HopView })))
 
 const NAV: { route: Route; label: string; icon: LucideIcon }[] = [
@@ -50,6 +53,7 @@ const NAV: { route: Route; label: string; icon: LucideIcon }[] = [
   { route: { name: "speed" }, label: "Speed", icon: Gauge },
   { route: { name: "logs" }, label: "Logs", icon: ScrollText },
   { route: { name: "settings" }, label: "Settings", icon: Settings },
+  { route: { name: "docs" }, label: "Docs", icon: BookOpen },
 ]
 
 const isActive = (nav: Route, cur: Route) =>
@@ -242,10 +246,12 @@ function Main() {
   const locked = !!session?.reads_require_login && !session.user
   const snapshotHop = useLive((s) => (route.name === "hop" ? findHop(s.snapshot, route.id)?.label : undefined))
   const title = route.name === "incident" ? "Incident" : route.name === "report" ? "Connection report" : route.name === "hop" ? (snapshotHop ?? route.id) : (NAV.find((n) => isActive(n.route, route))?.label ?? "wirewolf")
+  const docs = route.name === "docs"
   useEffect(() => {
     const sev = severity && severity !== "healthy" ? `⚠ ${severity} · ` : ""
+    if (docs) return // The docs page sets its own.
     document.title = `${sev}${title} · wirewolf`
-  }, [title, severity])
+  }, [title, severity, docs])
   return (
     <SidebarInset>
       {isDesktop && <div {...dragRegion} className="sticky top-0 z-30 h-7 shrink-0 bg-background" />}
@@ -259,7 +265,12 @@ function Main() {
         </div>
       </header>
       <main id="main" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 p-4 outline-none sm:p-6">
-        {locked ? (
+        {route.name === "docs" ? (
+          // Readable without signing in: it has nothing about this network, and may explain the sign-in.
+          <Suspense fallback={null}>
+            <DocsView slug={route.page ?? ""} />
+          </Suspense>
+        ) : locked ? (
           <div className="mx-auto mt-24 max-w-sm space-y-3 text-center">
             <h1 className="text-xl font-semibold">Sign in to see this network</h1>
             <p className="text-sm text-muted-foreground">This wirewolf only shows its dashboard to signed-in users.</p>
@@ -268,6 +279,9 @@ function Main() {
             ) : (
               <p className="text-sm text-muted-foreground">Sign in through the proxy in front of wirewolf.</p>
             )}
+            <p className="text-sm">
+              <HelpLink to={HELP.signIn}>Help with signing in</HelpLink>
+            </p>
           </div>
         ) : (
           <>

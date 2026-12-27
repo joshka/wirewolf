@@ -269,6 +269,7 @@ fn render_help(frame: &mut Frame, area: Rect) {
         ("c", "copy the incident report (Incidents)"),
         ("esc", "close or go back"),
         ("q, ctrl-c", "quit"),
+        ("docs", "/docs on the server, in a browser"),
     ];
     let lines: Vec<Line> = rows
         .iter()

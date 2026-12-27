@@ -15,6 +15,7 @@ fn main() {
     let ui = Path::new(env!("CARGO_MANIFEST_DIR")).join("ui-shadcn");
     for input in [
         "src",
+        "docs",
         "public",
         "index.html",
         "package.json",
@@ -35,6 +36,8 @@ fn main() {
         );
         return;
     }
+    // The user documentation is part of the dashboard.
+    println!("cargo::rerun-if-changed=../../docs");
     // pnpm writes node_modules/.modules.yaml on install; reinstall when the lockfile is newer.
     let installed = std::fs::metadata(ui.join("node_modules/.modules.yaml")).and_then(|m| m.modified()).ok();
     let locked = std::fs::metadata(ui.join("pnpm-lock.yaml")).and_then(|m| m.modified()).ok();

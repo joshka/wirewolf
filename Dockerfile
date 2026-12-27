@@ -15,11 +15,13 @@
 
 # The dashboard is built with Node here; the final image has no Node.
 FROM --platform=$BUILDPLATFORM node:26-bookworm-slim@sha256:28147155d47dc31abe0a46e0d12b59b2fb3d0a2dcc5dc65fce76a074180b16fe AS ui
-WORKDIR /ui
+# The repo's layout, because the dashboard includes the documentation from docs/.
+WORKDIR /src/crates/wirewolf-web/ui-shadcn
 RUN npm install -g pnpm@11.11.0
 COPY crates/wirewolf-web/ui-shadcn/package.json crates/wirewolf-web/ui-shadcn/pnpm-lock.yaml crates/wirewolf-web/ui-shadcn/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY crates/wirewolf-web/ui-shadcn/ ./
+COPY docs/ /src/docs/
 RUN pnpm build
 
 # The Rust stage runs natively on the build machine and cross-compiles for the target, so an
@@ -40,7 +42,7 @@ ENV CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=x86_64-linux-gnu-gcc \
     CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc
 WORKDIR /src
 COPY . .
-COPY --from=ui /ui/dist crates/wirewolf-web/ui-shadcn/dist
+COPY --from=ui /src/crates/wirewolf-web/ui-shadcn/dist crates/wirewolf-web/ui-shadcn/dist
 ENV WIREWOLF_UI_SHADCN_PREBUILT=1
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/src/target,id=wirewolf-target-$TARGETARCH \

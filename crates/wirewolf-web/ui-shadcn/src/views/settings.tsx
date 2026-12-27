@@ -25,6 +25,8 @@ import { isDesktop, launchAtLogin, onLaunchAtLogin, setLaunchAtLogin } from "@/l
 import { reloadPlan } from "@/lib/live"
 import { blockNavigation, navigate } from "@/lib/router"
 import { signIn, useSession, writeBlocked } from "@/lib/session"
+import { HELP } from "@/lib/help"
+import { HelpIcon, HelpLink } from "@/components/help"
 
 /** Everything one setting control needs: its value, whether it can change, and its error. */
 interface Ctx {
@@ -141,7 +143,10 @@ export function SettingsView() {
     <div className="flex flex-col">
       <header className="flex flex-col gap-1 pb-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+            <HelpIcon to={HELP.settings} about="Settings" />
+          </div>
           {ctx.defaults && (
             <ToggleGroup
               variant="segmented"
@@ -169,7 +174,7 @@ export function SettingsView() {
             "Changes are written to the file, keeping its comments, and apply from the next probe cycle."
           ) : blocked && view.editable ? (
             <>
-              {blocked}.{" "}
+              {blocked}. <HelpLink to={HELP.signIn}>How to turn this on</HelpLink>{" "}
               {session?.login_url && (
                 <Button variant="link" className="h-auto p-0" onClick={() => signIn(session.login_url!)}>
                   Sign in
@@ -193,10 +198,10 @@ export function SettingsView() {
       )}
 
       {isDesktop && <AppSection ctx={ctx} login={login} />}
-      <Section ctx={ctx} keys={["targets"]} title="Targets" description="Your own things to watch. A failing critical target degrades the verdict and can open an incident.">
+      <Section ctx={ctx} keys={["targets"]} title="Targets" help={HELP.targets} description="Your own things to watch. A failing critical target degrades the verdict and can open an incident.">
         <TargetsTable ctx={ctx} />
       </Section>
-      <Section ctx={ctx} keys={KEYS.probe} title="Probing" description="How often the path is probed, and which extras run.">
+      <Section ctx={ctx} keys={KEYS.probe} title="Probing" help={HELP.probing} description="How often the path is probed, and which extras run.">
         <Rows>
           <Field ctx={ctx} k="probe.interval" label="Interval" hint="Time between cycles, at least 5s">
             <Text ctx={ctx} k="probe.interval" width="short" placeholder="30s" />
@@ -212,7 +217,7 @@ export function SettingsView() {
           </Field>
         </Rows>
       </Section>
-      <Section ctx={ctx} keys={KEYS.incidents} title="Incidents" description="How many cycles in a row it takes to open or close an incident. Higher values ignore short blips.">
+      <Section ctx={ctx} keys={KEYS.incidents} title="Incidents" help={HELP.incidentRules} description="How many cycles in a row it takes to open or close an incident. Higher values ignore short blips.">
         <Rows>
           <Field ctx={ctx} k="incidents.open_after" label="Open after" hint="Unhealthy cycles in a row">
             <Num ctx={ctx} k="incidents.open_after" unit="cycles" />
@@ -222,10 +227,10 @@ export function SettingsView() {
           </Field>
         </Rows>
       </Section>
-      <Section ctx={ctx} keys={KEYS.thresholds} title="Thresholds" description="Above any of these limits a hop is degraded. Not every hop uses every limit.">
+      <Section ctx={ctx} keys={KEYS.thresholds} title="Thresholds" help={HELP.thresholds} description="Above any of these limits a hop is degraded. Not every hop uses every limit.">
         <ThresholdsTable ctx={ctx} />
       </Section>
-      <Section ctx={ctx} keys={KEYS.speed} title="Speed tests" description="Scheduled throughput tests. You can always start one from the Speed page.">
+      <Section ctx={ctx} keys={KEYS.speed} title="Speed tests" help={HELP.speed} description="Scheduled throughput tests. You can always start one from the Speed page.">
         <Rows>
           <Field ctx={ctx} k="speed.backend" label="Backend">
             <Choice ctx={ctx} k="speed.backend" options={{ cloudflare: "Cloudflare", ookla: "Ookla" }} />
@@ -255,6 +260,7 @@ export function SettingsView() {
           ctx={ctx}
           keys={KEYS.notify}
           title="Notifications"
+          help={HELP.notifications}
           description="A message when an incident opens, gets worse, or closes. Each channel is off while its URL is empty."
         >
           <Rows>
@@ -277,14 +283,14 @@ export function SettingsView() {
           <TestNotification canEdit={canEdit} unsaved={dirty} />
         </Section>
       )}
-      <Section ctx={ctx} keys={KEYS.log} title="Logging" description="Which server log lines to keep. Applies at once, without a restart. The Logs page shows them.">
+      <Section ctx={ctx} keys={KEYS.log} title="Logging" help={HELP.logFilter} description="Which server log lines to keep. Applies at once, without a restart. The Logs page shows them.">
         <Rows>
           <Field ctx={ctx} k="log.filter" label="Filter" hint='A level, optionally per module: "info,wirewolf_probe=debug"'>
             <Text ctx={ctx} k="log.filter" width="long" placeholder="info" />
           </Field>
         </Rows>
       </Section>
-      <Section ctx={ctx} keys={KEYS.dns} title="DNS" description="The resolvers compared against this host's own, and the names asked of each. The first name is the headline check.">
+      <Section ctx={ctx} keys={KEYS.dns} title="DNS" help={HELP.checks} description="The resolvers compared against this host's own, and the names asked of each. The first name is the headline check.">
         <Rows>
           <Field ctx={ctx} k="dns.system" label="System resolvers" hint="Test the resolvers this host uses">
             <Toggle ctx={ctx} k="dns.system" />
@@ -314,7 +320,7 @@ export function SettingsView() {
           blank={{ name: "", expect: [] }}
         />
       </Section>
-      <Section ctx={ctx} keys={KEYS.internet} title="Internet" description="TCP handshakes, and ICMP pings where allowed, to anycast addresses that answer from nearby.">
+      <Section ctx={ctx} keys={KEYS.internet} title="Internet" help={HELP.checks} description="TCP handshakes, and ICMP pings where allowed, to anycast addresses that answer from nearby.">
         <Rows>
           <Field ctx={ctx} k="internet.port" label="TCP port">
             <Num ctx={ctx} k="internet.port" />
@@ -335,7 +341,7 @@ export function SettingsView() {
           blank={{ name: "", v4: null, v6: null }}
         />
       </Section>
-      <Section ctx={ctx} keys={KEYS.web} title="Web" description="Captive portal detection, the TLS handshake, and HTTPS sites that must answer.">
+      <Section ctx={ctx} keys={KEYS.web} title="Web" help={HELP.checks} description="Captive portal detection, the TLS handshake, and HTTPS sites that must answer.">
         <Rows>
           <Field ctx={ctx} k="web.captive_portal" label="Captive portal" hint="Must answer 204 over plain HTTP">
             <Text ctx={ctx} k="web.captive_portal" width="long" />
@@ -346,7 +352,7 @@ export function SettingsView() {
         </Rows>
         <List ctx={ctx} k="web.sites" title="HTTPS sites" cols={[{ key: "", label: "URL", placeholder: "https://example.com", mono: true }]} blank="" />
       </Section>
-      <Section ctx={ctx} keys={KEYS.server} title="Server and storage" description="Read once at startup. Edit the file and restart wirewolf to change these.">
+      <Section ctx={ctx} keys={KEYS.server} title="Server and storage" help={HELP.server} description="Read once at startup. Edit the file and restart wirewolf to change these.">
         <Rows>
           <Field ctx={ctx} k="server.listen" label="Listen address">
             <Text ctx={ctx} k="server.listen" width="medium" />
@@ -425,24 +431,25 @@ export function SettingsView() {
 }
 
 /** One full-width row of the page: what the section controls on the left, its fields on the right. */
-function Section({ ctx, keys, title, description, children }: { ctx: Ctx; keys: string[]; title: string; description: string; children: ReactNode }) {
+function Section({ ctx, keys, title, description, help, children }: { ctx: Ctx; keys: string[]; title: string; description: string; help: string; children: ReactNode }) {
   const changed = ctx.defaults ? keys.filter((k) => differs(ctx.draft, ctx.defaults, k)).length : 0
   if (ctx.changedOnly && changed === 0 && !keys.some((k) => differs(ctx.draft, ctx.view.config, k))) return null
   const note = keys[0] === "targets" ? `${ctx.draft.targets.length} configured` : changed > 0 && `${changed} changed`
   return (
-    <SectionLayout title={title} note={note} description={description}>
+    <SectionLayout title={title} note={note} description={description} help={help}>
       {children}
     </SectionLayout>
   )
 }
 
-function SectionLayout({ title, note, description, children }: { title: string; note?: ReactNode; description: string; children: ReactNode }) {
+function SectionLayout({ title, note, description, help, children }: { title: string; note?: ReactNode; description: string; help: string; children: ReactNode }) {
   return (
     <section className="grid gap-4 border-t py-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-8">
       <div className="flex flex-col gap-1">
         <h2 className="flex items-baseline gap-2 text-base font-semibold">
           {title}
           {note && <span className="text-xs font-normal text-muted-foreground">{note}</span>}
+          <HelpIcon to={help} about={title} className="self-center" />
         </h2>
         <p className="text-sm text-pretty text-muted-foreground">{description}</p>
       </div>
@@ -583,7 +590,7 @@ function AppSection({ ctx, login }: { ctx: Ctx; login: LaunchAtLogin }) {
   const id = "app.launch_at_login"
   if (ctx.changedOnly && !login.on) return null
   return (
-    <SectionLayout title="Mac app" note={login.on && "1 changed"} description="How the app behaves on this Mac. Applies at once, and isn't part of the config file.">
+    <SectionLayout title="Mac app" note={login.on && "1 changed"} description="How the app behaves on this Mac. Applies at once, and isn't part of the config file." help={HELP.macApp}>
       <Rows>
         <FieldLayout
           id={id}

@@ -1,4 +1,30 @@
-# Releasing the Mac app
+# Building and releasing the Mac app
+
+## Building
+
+The app is built from the repo with [Tauri](https://tauri.app) 3, which is in alpha, so the
+CLI version is pinned; it isn't on crates.io.
+
+```sh
+cargo install tauri-cli --version 3.0.0-alpha.5
+cd crates/wirewolf-app
+cargo tauri build
+```
+
+That needs Rust, Node, and pnpm (the dashboard is built along the way, as for `wirewolf-web`).
+The result is `target/release/bundle/macos/Wirewolf.app` and a `.dmg` beside it, in
+`target/release/bundle/dmg/`. An app you build yourself opens normally on the same Mac.
+
+A build from this repo's workflow artifacts is blocked like any other download, and
+[opened the same way](app.md#opening-it-the-first-time).
+
+For a quick run without a bundle, `cargo run -p wirewolf-app` (or `cargo tauri dev`) starts the
+app from the build directory. Notifications need a bundle, so they are the one thing that
+doesn't work this way. `cargo run -p wirewolf-app -- --demo` shows scripted data instead of
+probing the network, with `--scenario <id>` to pick the scene (`healthy`, `isp_outage`, …, the
+same ids as `wirewolf serve --demo`).
+
+## Releasing
 
 The `.dmg` on a GitHub release is built and signed on the maintainer's Mac, then uploaded. It is
 signed with a self-signed certificate and isn't notarized, because notarization needs a paid Apple
@@ -10,7 +36,7 @@ Developer account. The server release doesn't wait for any of this.
    crates/wirewolf-app/package-release.sh
    ```
 
-   It needs what [building the app](app.md#building) needs, the icons (`git lfs pull`), and both
+   It needs what [building the app](#building) needs, the icons (`git lfs pull`), and both
    Rust targets: `rustup target add aarch64-apple-darwin x86_64-apple-darwin`.
 
 2. Upload it, once the tag's GitHub release exists:

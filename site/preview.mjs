@@ -20,6 +20,8 @@ createServer((req, res) => {
   const path = decodeURIComponent(new URL(req.url, "http://localhost").pathname)
   let file = redirects.find(([from]) => matches(from, path))?.[1] ?? path
   if (file.endsWith("/")) file += "index.html"
+  // As Cloudflare does, a directory without its slash goes to the page with one.
+  if (!extname(file) && existsSync(join(dist, normalize(file), "index.html")) && !file.endsWith("/")) return res.writeHead(307, { location: `${path}/` }).end()
   const full = join(dist, normalize(file))
   if (!full.startsWith(dist) || !existsSync(full) || !statSync(full).isFile()) return res.writeHead(404).end("Not found")
   for (const [pattern, list] of headers) if (matches(pattern, path)) for (const [name, value] of list) res.setHeader(name, value)

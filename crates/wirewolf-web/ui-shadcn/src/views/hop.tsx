@@ -18,6 +18,8 @@ import { duration, ms, pct } from "@/lib/format"
 import { href, onLinkClick, type Route } from "@/lib/router"
 import { RANGES, type Range } from "./history"
 import { useIncident } from "./incidents"
+import { HELP } from "@/lib/help"
+import { HelpIcon } from "@/components/help"
 
 const HOUR = RANGES["1h"]
 // Stat tiles keep one width however many the hop measures.
@@ -107,6 +109,7 @@ function Header({ hop, blamed, severity, at }: { hop: Hop; blamed: boolean; seve
             <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight">
               {hop.label} <StatusPill status={hop.status} />
               {blamed && <CauseBadge severity={severity} />}
+              <HelpIcon to={hop.id.startsWith("target:") ? HELP.targets : HELP.hop} about={hop.label} />
             </h1>
             <p className="truncate font-mono text-xs text-muted-foreground">
               {hop.target ?? hop.kind}

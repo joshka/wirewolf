@@ -24,7 +24,7 @@ use wirewolf_core::logs::{self, Logs};
 use wirewolf_core::{Hub, demo};
 
 #[derive(Debug, Parser)]
-#[command(name = "wirewolf", version, about = "See what's wrong with your network")]
+#[command(name = "wirewolf", version, about = "See what's wrong with your network", after_help = "Docs: https://wirewolf.joshka.net/docs/, or /docs on a running server")]
 pub struct Cli {
     #[command(subcommand)]
     command: Command,

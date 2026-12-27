@@ -3,10 +3,12 @@ import { ArrowRight, Siren } from "lucide-react"
 import { Card, CardAction, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { AskAi } from "@/components/ask-ai"
+import { HelpIcon } from "@/components/help"
 import { SnapshotView } from "@/components/snapshot"
 import { RunSpeedButton, SpeedCompact, useSpeed } from "@/components/speed"
 import { SeverityPill, statusText } from "@/components/status"
 import { RelTime, useNow } from "@/components/time"
+import { HELP } from "@/lib/help"
 import { useLive } from "@/lib/live"
 import { useSession } from "@/lib/session"
 import { findHop } from "@/lib/targets"
@@ -38,7 +40,12 @@ export function NowView() {
         snapshot={snapshot}
         since={since}
         recent={recent}
-        action={<AskAi size="sm" />}
+        action={
+          <div className="flex items-center gap-1.5">
+            <AskAi size="sm" />
+            <HelpIcon to={HELP.now} about="this page" />
+          </div>
+        }
         chart={
           <Suspense fallback={<div className="h-72" />}>
             <NowChart snapshot={snapshot} samples={samples} incidents={incidents} now={now} />

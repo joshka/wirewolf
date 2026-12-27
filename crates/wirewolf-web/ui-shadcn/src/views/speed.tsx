@@ -10,6 +10,7 @@ import { CsvLink, PageHeader } from "@/components/page-header"
 import { Button } from "@/components/ui/button"
 import type { SpeedRun } from "@/lib/api"
 import { cn } from "@/lib/utils"
+import { HELP } from "@/lib/help"
 
 export function SpeedView() {
   const { runs, running, latest, failed } = useSpeed()
@@ -19,7 +20,7 @@ export function SpeedView() {
   const [backend, setBackend] = useSpeedBackend(runs)
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Speed" description="Throughput, and latency under load (bufferbloat).">
+      <PageHeader title="Speed" help={HELP.speed} description="Throughput, and latency under load (bufferbloat).">
         <CsvLink what="speed" />
       </PageHeader>
 

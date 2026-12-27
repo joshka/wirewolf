@@ -2,7 +2,7 @@
 
 wirewolf answers one question from an always-on machine on your network: **is it broken, where,
 and since when?** This page explains the ideas behind it and how the code is laid out. For using
-it, see the [guide](guide.md).
+it, see [Getting started](guide.md).
 
 ## Prior art
 

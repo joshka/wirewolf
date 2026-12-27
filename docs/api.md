@@ -1,12 +1,10 @@
-# wirewolf API v1
+# API
 
-All UIs and the TUI consume this API. The Rust types in `crates/wirewolf-core/src/model.rs`
-are the source of truth, and this page summarizes them. Changing the contract means editing
-`model.rs` and this page together. Additive changes (new optional fields, new endpoints) are
-fine; breaking changes need the maintainer's agreement first.
+The dashboard and the terminal UI use this API, and so can you. It's served at `/api/v1` on the same
+address as the dashboard. New versions only add to it: the number in brackets after a field or
+endpoint is the API version it arrived in.
 
-Run the demo server with `cargo run -- serve --demo [--scenario dns_down]`. It listens on
-`http://127.0.0.1:7465` by default (`--listen` or `WIREWOLF_LISTEN` to change). The demo
+To try it on made-up data, run `wirewolf serve --demo --scenario dns_down`. The demo
 backfills 24h of history with six past incidents and an evening of bufferbloat, then
 publishes a live snapshot every 2s.
 

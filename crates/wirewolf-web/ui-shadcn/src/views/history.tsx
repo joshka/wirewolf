@@ -15,6 +15,7 @@ import { ms, pct } from "@/lib/format"
 import { useLive } from "@/lib/live"
 import { href, navigate, type HistoryQuery } from "@/lib/router"
 import { cn } from "@/lib/utils"
+import { HELP } from "@/lib/help"
 
 const DAY = 24 * 3600e3
 export const RANGES = { "15m": 15 * 60e3, "1h": 3600e3, "6h": 6 * 3600e3, "24h": DAY, "7d": 7 * DAY, "30d": 30 * DAY, "90d": 90 * DAY } as const
@@ -129,7 +130,7 @@ export function HistoryView({ query = {} }: { query?: HistoryQuery }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="History" description="What happened, how often, and the evidence: round-trip time, packet loss, speed tests, and events on one time axis. Drag on a chart to zoom in.">
+      <PageHeader title="History" help={HELP.history} description="What happened, how often, and the evidence: round-trip time, packet loss, speed tests, and events on one time axis. Drag on a chart to zoom in.">
         <CsvLink what="history" query={`since=${new Date(from).toISOString()}&until=${new Date(to).toISOString()}`} />
       </PageHeader>
 

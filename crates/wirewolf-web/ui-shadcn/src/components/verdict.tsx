@@ -2,9 +2,11 @@ import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 import type { Severity, Snapshot } from "@/lib/api"
 import { Lasting } from "./time"
+import { HelpLink } from "./help"
 import { SeverityPill } from "./status"
 import { Explanation } from "./explain"
 import { PatternChip, WorksTable } from "./pattern"
+import { verdictHelp } from "@/lib/help"
 import { patternInfo, worksGrid } from "@/lib/patterns"
 
 /** The faint status band behind the status line and headline, one colour per verdict. */
@@ -39,6 +41,7 @@ export function VerdictBanner({
   const healthy = v.severity === "healthy"
   const lead = v.bottom_line ?? v.detail
   const grid = worksGrid(v.pattern, snapshot.hops.find((h) => h.id === v.blame))
+  const help = verdictHelp(v)
   const unseen = v.pattern ? patternInfo(v.pattern).unseen : undefined
   return (
     <section aria-label="Verdict">
@@ -69,7 +72,7 @@ export function VerdictBanner({
           {v.headline}
         </h1>
       </div>
-      <p className="mt-3 max-w-[68ch] px-4 text-[15px] text-foreground/80 text-pretty">{lead}</p>
+      <p className="mt-3 max-w-[68ch] px-4 text-[15px] text-foreground/80 text-pretty">{lead}{help && <> <HelpLink to={help} className="text-[13px] whitespace-nowrap">What this means and what to try</HelpLink></>}</p>
       {grid && <WorksTable grid={grid} className="mx-4 mt-3" />}
       {unseen && (
         <p className="mt-2 max-w-[68ch] px-4 text-[13px] text-muted-foreground text-pretty">

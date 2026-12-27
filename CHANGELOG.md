@@ -6,8 +6,18 @@ All notable changes to wirewolf are recorded here. The format is based on
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-27
+
 ### Added
 
+- The documentation is in the dashboard, under **Docs** (`/docs`). It works while your internet is
+  down, matches the version you run, and can be read without signing in. The same pages are at
+  <https://wirewolf.joshka.net/docs/>.
+- Help links: a verdict links to what it means and what to try, and each page and settings section has
+  a question mark that opens its part of the docs. In the Mac app, Help → Wirewolf Help (⌘?) opens
+  the docs in the window.
+- New docs pages on every verdict and how to fix it, the dashboard, and incidents and reports, plus a
+  reference of every setting.
 - Install the Mac app with Homebrew: `brew install --cask joshka/tap/wirewolf-app`.
 
 ### Changed
@@ -237,7 +247,8 @@ The first release.
 - A user guide, a deployment guide, and a CLI reference generated from `--help`.
 
 
-[Unreleased]: https://github.com/joshka/wirewolf/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/joshka/wirewolf/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/joshka/wirewolf/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/joshka/wirewolf/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/joshka/wirewolf/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/joshka/wirewolf/compare/v0.1.1...v0.2.0
