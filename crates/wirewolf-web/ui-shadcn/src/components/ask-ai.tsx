@@ -4,11 +4,13 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { HelpLink } from "@/components/help"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { api } from "@/lib/api"
 import { ASSISTANTS, assistantUrl, type Assistant } from "@/lib/assistants"
 import { copyText, downloadText } from "@/lib/clipboard"
+import { HELP } from "@/lib/help"
 import { useSession } from "@/lib/session"
 
 /**
@@ -69,7 +71,7 @@ export function AskAi({ incident, size }: { incident?: string; size?: "sm" | "de
           <DialogTitle>Ask an AI about {incident ? "this incident" : "your network"}</DialogTitle>
           <DialogDescription>
             Copy this into any chat assistant, or open one with it filled in. It's a compact summary of what wirewolf measured, with a request to explain it. wirewolf doesn't send it
-            anywhere; if your internet is down, paste it from your phone.
+            anywhere; if your internet is down, paste it from your phone. <HelpLink to={HELP.askAi}>What it includes</HelpLink>
           </DialogDescription>
         </DialogHeader>
         <textarea

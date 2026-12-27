@@ -100,7 +100,7 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
         ],
     )?;
     let window = Submenu::with_items(app, "Window", true, &[&PredefinedMenuItem::minimize(app, None)?, &PredefinedMenuItem::maximize(app, Some("Zoom"))?])?;
-    let help = Submenu::with_items(app, "Help", true, &[&item("help", "Wirewolf Help", None)?, &item("issue", "Report an Issue", None)?])?;
+    let help = Submenu::with_items(app, "Help", true, &[&item("go:/docs", "Wirewolf Help", Some("Cmd+?"))?, &item("issue", "Report an Issue", None)?])?;
     let menu = Menu::with_items(app, &[&app_menu, &file, &edit, &view, &window, &help])?;
     app.set_menu(menu)?;
     app.manage(Items { autostart });
@@ -132,7 +132,6 @@ pub fn handle(app: &AppHandle, id: &str) {
                 tracing::warn!("launch at login: {e}");
             }
         }
-        "help" => crate::open_in_browser(crate::DOCS_URL),
         "issue" => crate::open_in_browser(crate::ISSUES_URL),
         "run-speed" | "copy-brief" | "toggle-sidebar" | "reload" => {
             crate::show(app);

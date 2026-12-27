@@ -2,10 +2,13 @@
 
 Network diagnostics you can point a browser at. Rust workspace in `crates/`.
 
-- User docs: `README.md`, then `docs/` (guide, deploy, design, API, dashboard, CLI reference).
+- User docs: `README.md`, then `docs/`. The user pages are also built into the dashboard (`/docs`) and
+  the website. `crates/wirewolf-web/ui-shadcn/docs/pages.ts` lists them, so add new pages there. A
+  broken link between them fails the build.
+- Link a new page, setting group, or verdict in the dashboard to its docs in `src/lib/help.ts`.
 - API contract: `docs/api.md`; the Rust types in `crates/wirewolf-core/src/model.rs` are the
   source of truth. Keep changes additive.
-- Regenerate the CLI reference after changing flags: `WIREWOLF_BLESS=1 cargo test -p wirewolf-cli --test cli_reference`.
+- Regenerate the CLI and config file references after changing flags or `default.toml`: `WIREWOLF_BLESS=1 cargo test -p wirewolf-cli --test cli_reference`.
 - Run the demo: `cargo run -- serve --demo`. Then open http://127.0.0.1:7465.
 - The Mac app is `crates/wirewolf-app` (`docs/app.md`). It is not a default workspace member:
   `cargo run -p wirewolf-app -- --demo` runs it, `cargo tauri build` in its directory bundles it.

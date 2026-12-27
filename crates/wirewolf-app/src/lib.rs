@@ -31,8 +31,6 @@ use tauri_plugin_window_state::StateFlags;
 /// The label of the dashboard window.
 pub const WINDOW: &str = "main";
 
-/// Where the docs live, for the Help menu.
-pub const DOCS_URL: &str = "https://github.com/joshka/wirewolf/blob/main/docs/guide.md";
 pub const ISSUES_URL: &str = "https://github.com/joshka/wirewolf/issues/new";
 
 /// What Launch at Login passes, so signing in doesn't open the window.

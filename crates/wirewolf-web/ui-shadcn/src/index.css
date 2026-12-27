@@ -198,6 +198,16 @@
   }
 }
 
+/* The documentation (docs/docs.css): its mono font, and how much of the top is covered. */
+:root {
+  --docs-mono: var(--font-mono);
+}
+@media (max-width: 767px) {
+  :root {
+    --docs-top: 64px;
+  }
+}
+
 /*
  * Inside the desktop app (html.desktop, set by index.html) the window is transparent behind the
  * sidebar, so macOS draws its sidebar material there and the desktop shows through. The page
@@ -209,4 +219,7 @@ html.desktop body {
 }
 html.desktop [data-slot="sidebar-inner"] {
   background: transparent;
+}
+html.desktop {
+  --docs-top: 52px;
 }

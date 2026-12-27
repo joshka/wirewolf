@@ -16,6 +16,7 @@ import { methodology, periodReport, periodReportText } from "@/lib/report"
 import { href, onLinkClick } from "@/lib/router"
 import { PatternChip } from "@/components/pattern"
 import { patternInfo, type PatternGroup } from "@/lib/patterns"
+import { HELP } from "@/lib/help"
 
 const PERIODS = { "7": "7 days", "30": "30 days" } as const
 type Period = keyof typeof PERIODS
@@ -50,6 +51,7 @@ export function ReportView() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Connection report"
+        help={HELP.report}
         description={`${when(r.from)} to ${when(r.to)}${meta ? ` · wirewolf ${meta.version} on ${meta.host}` : ""}`}
       >
         <div className="flex flex-wrap items-center gap-2 print:hidden">

@@ -8,6 +8,14 @@ All notable changes to wirewolf are recorded here. The format is based on
 
 ### Added
 
+- The documentation is in the dashboard, under **Docs** (`/docs`). It works while your internet is
+  down, matches the version you run, and can be read without signing in. The same pages are at
+  <https://wirewolf.joshka.net/docs/>.
+- Help links: a verdict links to what it means and what to try, and each page and settings section has
+  a question mark that opens its part of the docs. In the Mac app, Help → Wirewolf Help (⌘?) opens
+  the docs in the window.
+- New docs pages on every verdict and how to fix it, the dashboard, and incidents and reports, plus a
+  reference of every setting.
 - Install the Mac app with Homebrew: `brew install --cask joshka/tap/wirewolf-app`.
 
 ### Changed
