@@ -7858,7 +7858,7 @@ dependencies = [
 
 [[package]]
 name = "wirewolf"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "wirewolf-cli",
@@ -7866,7 +7866,7 @@ dependencies = [
 
 [[package]]
 name = "wirewolf-app"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -7892,7 +7892,7 @@ dependencies = [
 
 [[package]]
 name = "wirewolf-cli"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -7911,7 +7911,7 @@ dependencies = [
 
 [[package]]
 name = "wirewolf-core"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "fastrand",
  "jiff 1.1.1",
@@ -7926,7 +7926,7 @@ dependencies = [
 
 [[package]]
 name = "wirewolf-demo"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "fastrand",
  "jiff 1.1.1",
@@ -7939,7 +7939,7 @@ dependencies = [
 
 [[package]]
 name = "wirewolf-probe"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "block2",
@@ -7967,7 +7967,7 @@ dependencies = [
 
 [[package]]
 name = "wirewolf-tui"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "jiff 1.1.1",
@@ -7982,7 +7982,7 @@ dependencies = [
 
 [[package]]
 name = "wirewolf-web"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "axum",
  "axum-extra",

@@ -6,6 +6,8 @@ All notable changes to wirewolf are recorded here. The format is based on
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-27
+
 ### Changed
 
 - Two network ports on the same subnet no longer make the network "Degraded" or open an incident,
@@ -265,7 +267,8 @@ The first release.
 - A user guide, a deployment guide, and a CLI reference generated from `--help`.
 
 
-[Unreleased]: https://github.com/joshka/wirewolf/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/joshka/wirewolf/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/joshka/wirewolf/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/joshka/wirewolf/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/joshka/wirewolf/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/joshka/wirewolf/compare/v0.3.0...v0.3.1
