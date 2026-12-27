@@ -6,6 +6,13 @@ All notable changes to wirewolf are recorded here. The format is based on
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-27
+
+### Changed
+
+- Help opens beside the page you're on instead of replacing it. In the Mac app, Help → Wirewolf Help
+  (⌘?) and every help link open one separate help window. In a browser, help links open in a new tab.
+
 ## [0.4.0] - 2026-12-27
 
 ### Added
@@ -247,7 +254,8 @@ The first release.
 - A user guide, a deployment guide, and a CLI reference generated from `--help`.
 
 
-[Unreleased]: https://github.com/joshka/wirewolf/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/joshka/wirewolf/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/joshka/wirewolf/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/joshka/wirewolf/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/joshka/wirewolf/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/joshka/wirewolf/compare/v0.2.0...v0.3.0

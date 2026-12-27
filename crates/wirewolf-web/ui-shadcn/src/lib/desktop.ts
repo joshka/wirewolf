@@ -9,11 +9,21 @@ import { copyText } from "@/lib/clipboard"
 declare global {
   interface Window {
     __WIREWOLF_DESKTOP__?: boolean
+    __WIREWOLF_HELP__?: boolean
   }
 }
 
 /** True inside the desktop app. */
 export const isDesktop = typeof window !== "undefined" && window.__WIREWOLF_DESKTOP__ === true
+
+/** True in the desktop app's help window, which shows only the docs. */
+export const isHelpWindow = typeof window !== "undefined" && window.__WIREWOLF_HELP__ === true
+
+/** Opens the help window at a part of the docs (`page#heading`). */
+export async function showHelp(to: string): Promise<void> {
+  const { invoke } = await import("@tauri-apps/api/core")
+  await invoke("show_help", { to })
+}
 
 export interface DesktopHandlers {
   navigate(path: string): void

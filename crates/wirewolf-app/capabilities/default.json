@@ -13,6 +13,7 @@
     "core:window:allow-internal-toggle-maximize",
     "opener:default",
     "allow-set-theme",
+    "allow-show-help",
     "allow-launch-at-login",
     "allow-set-launch-at-login"
   ]
