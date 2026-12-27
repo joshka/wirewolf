@@ -4,8 +4,8 @@
 //! with the dashboard in a native window. Around it, what a Mac app is expected to have: a menu
 //! bar with the app's commands and their shortcuts, a status item in the menu bar that shows the
 //! verdict, a Dock badge with the number of open incidents, notifications when incidents open
-//! and close, downloads that land in Downloads, links that open in the browser, and a window that
-//! remembers its size and place. Closing the window keeps the probes running; the status item,
+//! and close, downloads that land in Downloads, links that open in the browser, a window that
+//! remembers its size and place, and a second one for help. Closing the window keeps the probes running; the status item,
 //! the Dock icon, or launching the app again brings it back.
 //!
 //! Settings and history live in the app's data directory
@@ -16,6 +16,7 @@
 //! `cargo tauri build` (see `docs/app.md`). It isn't published.
 
 mod close;
+mod help;
 mod menu;
 mod server;
 mod status;
@@ -81,12 +82,13 @@ pub fn run() -> anyhow::Result<()> {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![HIDDEN])))
-        .invoke_handler(tauri::generate_handler![set_theme, launch_at_login, set_launch_at_login])
+        .invoke_handler(tauri::generate_handler![set_theme, show_help, launch_at_login, set_launch_at_login])
         .setup(move |app| {
             let data = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data)?;
             let started = server::start(&data, &options)?;
             tracing::info!("dashboard at {}", started.url);
+            app.manage(help::Dashboard(started.url.clone()));
             menu::install(app.handle())?;
             let origin = started.url.origin();
             let downloads = app.path().download_dir().ok();
@@ -189,14 +191,20 @@ fn unique_path(dir: &std::path::Path, name: PathBuf) -> PathBuf {
 /// The dashboard's theme choice, so the window's own chrome (vibrancy, dialogs) matches it.
 /// `system` or anything unknown follows the system.
 #[tauri::command]
-fn set_theme(window: tauri::Window, theme: Option<String>) -> Result<(), String> {
+fn set_theme(app: AppHandle, theme: Option<String>) -> Result<(), String> {
     let theme = match theme.as_deref() {
         Some("light") => Some(tauri::Theme::Light),
         Some("dark") => Some(tauri::Theme::Dark),
         _ => None,
     };
     tracing::debug!("the dashboard chose the {} theme", theme.map_or("system".to_string(), |t| format!("{t:?}").to_lowercase()));
-    window.set_theme(theme).map_err(|e| e.to_string())
+    app.webview_windows().values().try_for_each(|w| w.set_theme(theme)).map_err(|e| e.to_string())
+}
+
+/// Opens the help window at a part of the docs, for the dashboard's help links.
+#[tauri::command]
+fn show_help(app: AppHandle, to: String) -> Result<(), String> {
+    help::show(&app, &to).map_err(|e| e.to_string())
 }
 
 /// Whether the app starts when the user signs in, for the dashboard's Settings.

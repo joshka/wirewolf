@@ -91,9 +91,10 @@ navigation around them, and `docs/docs.css` styles them. The [website](website.m
 files, so both always match. A link to a page or heading that doesn't exist fails the build. Links to
 other files in `docs/` go to GitHub.
 
-Every page header and settings section has a question mark that opens the part of the docs about it, and
-a verdict links to its section of [Reading verdicts](verdicts.md). The targets are in `src/lib/help.ts`,
-and a test checks that each one exists.
+Every page header and settings section has a question mark that opens the part of the docs about it,
+and a verdict links to its section of [Reading verdicts](verdicts.md). They open beside the page they
+explain, never over it: in the Mac app's help window, or in one browser tab that they all reuse. The
+targets are in `src/lib/help.ts`, and a test checks that each one exists.
 
 ## Developing
 

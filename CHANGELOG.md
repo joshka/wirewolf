@@ -6,6 +6,11 @@ All notable changes to wirewolf are recorded here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- Help opens beside the page you're on instead of replacing it. In the Mac app, Help → Wirewolf Help
+  (⌘?) and every help link open one separate help window. In a browser, help links open in a new tab.
+
 ## [0.4.0] - 2026-12-27
 
 ### Added

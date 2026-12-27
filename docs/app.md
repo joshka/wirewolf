@@ -49,6 +49,10 @@ the window, a message says this and offers to quit instead.
 Light, dark, or system theme is the dashboard's own choice (the sun/moon button in the sidebar).
 The window follows it, so the sidebar's translucency and the system dialogs match.
 
+Help (⌘?) and the question marks in the dashboard open these pages in a second window, so you can read
+them while you use the first. It stays in front of the dashboard, and moves and hides with it. **Docs**
+in the sidebar shows the same pages in the main window.
+
 ## Menus and shortcuts
 
 | Menu | Item | Shortcut |

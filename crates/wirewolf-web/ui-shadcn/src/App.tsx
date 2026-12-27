@@ -29,7 +29,7 @@ import { loadSession, signIn, useSession } from "@/lib/session"
 import { Button } from "@/components/ui/button"
 import { start, useLive } from "@/lib/live"
 import { BASE, href, navigate, onLinkClick, useRoute, type Route } from "@/lib/router"
-import { connectDesktop, isDesktop, syncDesktopTheme } from "@/lib/desktop"
+import { connectDesktop, isDesktop, isHelpWindow, syncDesktopTheme } from "@/lib/desktop"
 import { NowView } from "@/views/now"
 import { findHop, targetHop } from "@/lib/targets"
 import type { Hop } from "@/lib/api"
@@ -59,7 +59,25 @@ const NAV: { route: Route; label: string; icon: LucideIcon }[] = [
 const isActive = (nav: Route, cur: Route) =>
   nav.name === cur.name || (nav.name === "incidents" && (cur.name === "incident" || (cur.name === "hop" && !!cur.incident)))
 
+/** The desktop app's help window: the docs without the dashboard around them. */
+function HelpWindow() {
+  const route = useRoute()
+  return (
+    <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+      <main className="p-4">
+        <Suspense fallback={null}>
+          <DocsView slug={(route.name === "docs" && route.page) || ""} />
+        </Suspense>
+      </main>
+    </ThemeProvider>
+  )
+}
+
 export default function App() {
+  return isHelpWindow ? <HelpWindow /> : <Dashboard />
+}
+
+function Dashboard() {
   useEffect(() => {
     loadSession()
     start()
