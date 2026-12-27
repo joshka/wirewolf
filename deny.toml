@@ -15,8 +15,7 @@ ignore = [
     # and the latest releases of both still depend on it.
     { id = "RUSTSEC-2026-0543", reason = "transitive via openidconnect; no release without chrono yet" },
     # The desktop app (wirewolf-app) builds for macOS. These are in Tauri's Linux-only tree
-    # (GTK bindings and the D-Bus tray), which never compiles into the app.
-    { id = "RUSTSEC-2024-0370", reason = "proc-macro-error via glib-macros: Linux-only GTK bindings" },
+    # (the D-Bus tray), which never compiles into the app.
     { id = "RUSTSEC-2026-0370", reason = "zvariant via zbus and ksni: Linux-only tray icon" },
     { id = "RUSTSEC-2026-0371", reason = "zbus_names via zbus and ksni: Linux-only tray icon" },
     { id = "RUSTSEC-2026-0372", reason = "zvariant_derive via zbus and ksni: Linux-only tray icon" },

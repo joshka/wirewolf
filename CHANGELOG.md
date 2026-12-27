@@ -10,6 +10,10 @@ All notable changes to wirewolf are recorded here. The format is based on
 
 - Install the Mac app with Homebrew: `brew install --cask joshka/tap/wirewolf-app`.
 
+### Changed
+
+- The Mac app's menu bar icon is slightly larger and sharper.
+
 ## [0.3.1] - 2026-12-26
 
 ### Fixed

@@ -13,20 +13,22 @@ publish = false
 name = "wirewolf_app"
 
 [build-dependencies]
-tauri-build = { version = "3.0.0-alpha.4", features = [] }
+tauri-build = { version = "3.0.0-alpha.5", features = [] }
 
 [dependencies]
 anyhow = "1.0.104"
 axum = "0.8.9"
 jiff = "1.1.1"
-tauri = { version = "3.0.0-alpha.5", features = ["tray-icon", "image-png"] }
+tauri = { version = "3.0.0-alpha.7", features = ["tray-icon", "image-png"] }
 tauri-plugin-autostart = "3.0.0-alpha.3"
-tauri-plugin-dialog = "3.0.0-alpha.4"
+# xdg-portal: the default, gtk3, is a different GTK version from Tauri's, which Cargo refuses to
+# resolve, even for macOS.
+tauri-plugin-dialog = { version = "3.0.0-alpha.4", default-features = false, features = ["xdg-portal"] }
 tauri-plugin-notification = "3.0.0-alpha.3"
 tauri-plugin-opener = "3.0.0-alpha.3"
 tauri-plugin-single-instance = "3.0.0-alpha.3"
 tauri-plugin-window-state = "3.0.0-alpha.2"
-tauri-runtime-wry = "3.0.0-alpha.5"
+tauri-runtime-wry = "3.0.0-alpha.7"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
