@@ -4,6 +4,11 @@
 
 import { existsSync, readFileSync } from "node:fs"
 import path from "node:path"
+import type { HLJSApi } from "highlight.js"
+import hljs from "highlight.js/lib/core"
+import bash from "highlight.js/lib/languages/bash"
+import ini from "highlight.js/lib/languages/ini"
+import yaml from "highlight.js/lib/languages/yaml"
 import { Marked, type Tokens } from "marked"
 import { PAGES, SECTIONS, type Page } from "./pages.ts"
 
@@ -53,16 +58,27 @@ export const headingId = (title: string) =>
     .trim()
     .replace(/\s/g, "-")
 
-/** Code with its comments dimmed, for the languages where `#` starts one. */
-function code({ text: source, lang }: Tokens.Code): string {
-  const comments = ["sh", "toml", "yaml", "ini"].includes(lang ?? "")
-  const body = source
-    .split("\n")
-    .map((line) => {
-      const at = comments ? line.search(/(^|\s)#( |$)/) : -1
-      return at < 0 ? escape(line) : `${escape(line.slice(0, at))}<i>${escape(line.slice(at))}</i>`
-    })
-    .join("\n")
+// `ini` covers TOML too.
+hljs.registerLanguage("ini", ini)
+// The stock grammar leaves most commands plain, so mark the command on each line, and its flags.
+hljs.registerLanguage("bash", (api: HLJSApi) => {
+  const grammar = bash(api)
+  grammar.contains.unshift({ scope: "title", begin: /^[\w./-]+(?=\s|$)/m }, { scope: "attr", begin: /(?<=\s)--?[a-zA-Z][\w-]*/ })
+  return grammar
+})
+hljs.registerLanguage("yaml", yaml)
+const LANGUAGES: Record<string, string | undefined> = { sh: "bash", toml: "ini", ini: "ini", yaml: "yaml" }
+
+/** Code with its syntax marked up in `hljs-` classes, which docs.css colours. */
+function code({ text: source, lang = "" }: Tokens.Code): string {
+  const language = LANGUAGES[lang]
+  if (!language && lang && lang !== "text") throw new Error(`no highlighting for \`${lang}\` code: add it to LANGUAGES`)
+  const body = language
+    ? hljs
+        .highlight(source, { language })
+        // The ini grammar finds the "on" in network-online.target.
+        .value.replace(/(?<=[\w-])<span class="hljs-literal">(\w+)<\/span>|<span class="hljs-literal">(\w+)<\/span>(?=[\w-])/g, "$1$2")
+    : escape(source)
   // Focusable, because a long line makes it scroll.
   return `<pre tabindex="0"><code>${body}</code></pre>\n`
 }

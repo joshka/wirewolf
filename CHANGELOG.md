@@ -6,7 +6,7 @@ All notable changes to wirewolf are recorded here. The format is based on
 
 ## [Unreleased]
 
-## [0.4.0] - 2026-12-26
+## [0.4.0] - 2026-12-27
 
 ### Added
 

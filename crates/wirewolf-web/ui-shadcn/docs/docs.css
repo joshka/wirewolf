@@ -50,7 +50,11 @@
 .docs-article td code { overflow-wrap: break-word }
 .docs-article :is(h1, h2, h3) > code { padding: 0; background: none; font-size: .92em }
 .docs-article pre { padding: 14px 16px; border-radius: 8px; background: var(--muted); line-height: 1.6; overflow-x: auto }
-.docs-article pre i { color: var(--muted-foreground); font-style: normal }
+.docs-article pre .hljs-comment { color: var(--muted-foreground) }
+.docs-article pre :is(.hljs-attr, .hljs-variable) { color: var(--code-name) }
+.docs-article pre .hljs-string { color: var(--code-string) }
+.docs-article pre :is(.hljs-number, .hljs-literal) { color: var(--code-value) }
+.docs-article pre :is(.hljs-section, .hljs-title, .hljs-keyword) { color: var(--code-heading) }
 .docs-table { overflow-x: auto }
 .docs-article table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.5 }
 .docs-article :is(th, td) { padding: 10px 24px 10px 0; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top }
