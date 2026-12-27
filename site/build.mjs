@@ -7,7 +7,6 @@ import { createHash } from "node:crypto"
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { gzipSync } from "node:zlib"
-import { renderDocs } from "../crates/wirewolf-web/ui-shadcn/docs/render.ts"
 import { PAGES } from "../crates/wirewolf-web/ui-shadcn/docs/pages.ts"
 import { incidents, path, verdict } from "./src/render.js"
 
@@ -27,6 +26,8 @@ rmSync(dist, { recursive: true, force: true })
 
 // The dashboard, exactly as the server embeds it but served from /demo/.
 if (!existsSync(join(ui, "node_modules"))) run("pnpm", ["install", "--frozen-lockfile"], ui)
+// Not imported at the top: it needs a package that the line above installs.
+const { renderDocs } = await import("../crates/wirewolf-web/ui-shadcn/docs/render.ts")
 run("pnpm", ["exec", "vite", "build", "--base", "/demo/", "--outDir", join(dist, "demo"), "--logLevel", "warn"], ui)
 
 // The demo server, as WebAssembly.
