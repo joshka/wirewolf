@@ -33,7 +33,7 @@ tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 url = "2.5.8"
-window-vibrancy = "0.8.1"
+window-vibrancy = "0.9.0"
 wirewolf-core = { version = "0.5.0", path = "../wirewolf-core", features = ["demo"] }
 wirewolf-probe = { version = "0.5.0", path = "../wirewolf-probe" }
 wirewolf-web = { version = "0.5.0", path = "../wirewolf-web", features = ["ui-shadcn"] }
